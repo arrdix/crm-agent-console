@@ -1,0 +1,25 @@
+export const tokens = {
+  bg: "#0C0C0C",
+  surface: "#111111",
+  surface2: "#161616",
+  border: "#1F1F1F",
+  borderLight: "#2A2A2A",
+  text: "#F0F0F0",
+  textSecondary: "#888888",
+  textMuted: "#444444",
+  accent: "#00FFD1",
+  accentDim: "rgba(0,255,209,0.08)",
+  accentBorder: "rgba(0,255,209,0.2)",
+  success: "#10B981",
+  successDim: "rgba(16,185,129,0.1)",
+  warn: "#F59E0B",
+  warnDim: "rgba(245,158,11,0.1)",
+  error: "#EF4444",
+  errorDim: "rgba(239,68,68,0.1)",
+  purple: "#A78BFA",
+  purpleDim: "rgba(167,139,250,0.1)",
+  blue: "#60A5FA",
+  blueDim: "rgba(96,165,250,0.1)",
+} as const;
+
+export type TokenName = keyof typeof tokens;

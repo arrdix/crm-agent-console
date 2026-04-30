@@ -1,0 +1,160 @@
+@import 'tailwindcss';
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url('/fonts/inter-latin.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+        U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url('/fonts/inter-latin-ext.woff2') format('woff2');
+    unicode-range:
+        U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+        U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+        U+2C60-2C7F, U+A720-A7FF;
+}
+
+@theme inline {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: calc(1.125 / 0.8125);
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: calc(1.375 / 0.9375);
+    --color-background: var(--app-bg);
+    --color-foreground: var(--text);
+}
+
+:root {
+    color-scheme: dark;
+    --app-bg: #0c0c0c;
+    --surface: #111111;
+    --surface-raised: #161616;
+    --surface-hover: #1a1a1a;
+    --border: #1f1f1f;
+    --border-strong: #2a2a2a;
+    --text: #f0f0f0;
+    --text-muted: #888888;
+    --text-subtle: #444444;
+    --accent: #00ffd1;
+    --accent-soft: rgba(0, 255, 209, 0.08);
+    --accent-border: rgba(0, 255, 209, 0.2);
+    --accent-strong: rgba(0, 255, 209, 0.16);
+    --accent-contrast: #0c0c0c;
+    --success: #10b981;
+    --success-soft: rgba(16, 185, 129, 0.1);
+    --success-border: rgba(16, 185, 129, 0.19);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.1);
+    --error: #ef4444;
+    --error-soft: rgba(239, 68, 68, 0.1);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.1);
+    --blue: #60a5fa;
+    --blue-soft: rgba(96, 165, 250, 0.1);
+    --shadow-ring: rgba(255, 255, 255, 0.01);
+    --selection-bg: rgba(0, 255, 209, 0.22);
+    --scrollbar: #2a2a2a;
+    --scrollbar-hover: #3a3a3a;
+}
+
+:root[data-theme='light'] {
+    color-scheme: light;
+    --app-bg: #f5f7fb;
+    --surface: #ffffff;
+    --surface-raised: #f0f4f8;
+    --surface-hover: #e7edf4;
+    --border: #d9e2ec;
+    --border-strong: #c1ccd8;
+    --text: #111827;
+    --text-muted: #5f6c7b;
+    --text-subtle: #95a1af;
+    --accent: #009e89;
+    --accent-soft: rgba(0, 158, 137, 0.1);
+    --accent-border: rgba(0, 158, 137, 0.28);
+    --accent-strong: rgba(0, 158, 137, 0.18);
+    --accent-contrast: #ffffff;
+    --success: #047857;
+    --success-soft: rgba(4, 120, 87, 0.1);
+    --success-border: rgba(4, 120, 87, 0.22);
+    --warn: #b45309;
+    --warn-soft: rgba(180, 83, 9, 0.11);
+    --error: #dc2626;
+    --error-soft: rgba(220, 38, 38, 0.1);
+    --purple: #7c3aed;
+    --purple-soft: rgba(124, 58, 237, 0.1);
+    --blue: #2563eb;
+    --blue-soft: rgba(37, 99, 235, 0.1);
+    --shadow-ring: rgba(15, 23, 42, 0.04);
+    --selection-bg: rgba(0, 158, 137, 0.18);
+    --scrollbar: #cbd5e1;
+    --scrollbar-hover: #94a3b8;
+}
+
+@layer base {
+    * {
+        box-sizing: border-box;
+    }
+
+    html,
+    body {
+        height: 100%;
+        background: var(--app-bg);
+        color: var(--text);
+    }
+
+    body {
+        margin: 0;
+        font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+
+    button,
+    input,
+    textarea {
+        font: inherit;
+    }
+
+    button {
+        cursor: pointer;
+    }
+
+    button:disabled {
+        cursor: not-allowed;
+    }
+
+    ::selection {
+        background: var(--selection-bg);
+        color: var(--text);
+    }
+
+    ::-webkit-scrollbar {
+        width: 5px;
+        height: 5px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: var(--scrollbar);
+        border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--scrollbar-hover);
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--text-subtle);
+    }
+}

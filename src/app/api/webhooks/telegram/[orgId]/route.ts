@@ -1,0 +1,102 @@
+import { eq } from "drizzle-orm";
+import type { NextRequest } from "next/server";
+import { z } from "zod";
+import { requireDb } from "@/db/require-db";
+import { organizations } from "@/db/schema";
+import { recordIncomingMessage } from "@/lib/ai/pipeline";
+import { scheduleAgentReply } from "@/lib/ai/reply-debounce";
+
+const routeParamsSchema = z.object({
+  orgId: z.string().uuid(),
+});
+
+const telegramUserSchema = z.object({
+  id: z.number(),
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+  username: z.string().optional(),
+});
+
+const telegramUpdateSchema = z.object({
+  update_id: z.number(),
+  message: z
+    .object({
+      message_id: z.number(),
+      text: z.string().optional(),
+      chat: z.object({
+        id: z.number(),
+      }),
+      from: telegramUserSchema.optional(),
+    })
+    .optional(),
+});
+
+function displayNameFromTelegramUser(user: z.infer<typeof telegramUserSchema> | undefined) {
+  if (!user) {
+    return null;
+  }
+
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();
+
+  return name || user.username || null;
+}
+
+export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhooks/telegram/[orgId]">) {
+  try {
+    const { orgId } = routeParamsSchema.parse(await ctx.params);
+    const db = requireDb();
+
+    const [organization] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1);
+
+    if (!organization) {
+      return Response.json({ ok: false, error: "Organization not found." }, { status: 404 });
+    }
+
+    const secret = request.headers.get("x-telegram-bot-api-secret-token");
+
+    if (secret !== organization.telegramWebhookSecret) {
+      return Response.json({ ok: false, error: "Invalid Telegram webhook secret." }, { status: 401 });
+    }
+
+    const update = telegramUpdateSchema.parse(await request.json());
+    const message = update.message;
+    const text = message?.text?.trim();
+    const chatId = message?.chat.id;
+    const telegramUserId = message?.from?.id?.toString();
+
+    if (!message || !text || !chatId || !telegramUserId) {
+      return Response.json({ ok: true, ignored: true });
+    }
+
+    const displayName = displayNameFromTelegramUser(message.from);
+    const recorded = await recordIncomingMessage({
+      organization,
+      telegramUserId,
+      displayName,
+      messageText: text,
+      telegramMessageId: message.message_id,
+      chatId,
+    });
+
+    scheduleAgentReply({
+      organization,
+      leadId: recorded.leadId,
+      telegramUserId,
+      displayName,
+      chatId,
+      messageText: text,
+    });
+
+    return Response.json({ ok: true, queued: true });
+  } catch (error) {
+    console.error("Telegram webhook failed", error);
+
+    return Response.json(
+      {
+        ok: false,
+        error: error instanceof Error ? error.message : "Telegram webhook failed.",
+      },
+      { status: 500 },
+    );
+  }
+}

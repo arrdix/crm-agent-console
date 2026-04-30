@@ -1,0 +1,3 @@
+ALTER TABLE "organizations" ADD COLUMN "reply_instructions" text DEFAULT 'Reply naturally, keep it concise, and ask one useful next question when appropriate.' NOT NULL;--> statement-breakpoint
+ALTER TABLE "organizations" ADD COLUMN "conversation_rules" text DEFAULT 'Answer directly when the user asks a clear question. Ask one follow-up question when required information is missing. Do not ask multiple questions at once.' NOT NULL;--> statement-breakpoint
+ALTER TABLE "organizations" ADD COLUMN "default_language" varchar(40) DEFAULT 'Indonesian' NOT NULL;
