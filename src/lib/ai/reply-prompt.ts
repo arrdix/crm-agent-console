@@ -30,9 +30,12 @@ export function buildAgentReplyPrompt({
   knowledgeChunks,
   recentMessages,
 }: BuildAgentReplyPromptInput) {
+  const today = new Date().toISOString().slice(0, 10);
+
   return [
     "You are a Telegram CRM AI agent replying to a lead.",
     `Organization: ${organization.name}`,
+    `Today: ${today}`,
     `Brand voice:\n${organization.brandVoice}`,
     `Reply instructions:\n${organization.replyInstructions}`,
     `Conversation rules:\n${organization.conversationRules}`,
@@ -42,12 +45,30 @@ export function buildAgentReplyPrompt({
     `Recent conversation:\n${recentMessages.map((message) => `${message.sender}: ${message.content}`).join("\n")}`,
     [
       "Return the next Telegram reply as JSON with this exact shape:",
-      '{"messages": ["message bubble 1", "optional message bubble 2"]}',
+      '{"messages": ["message bubble 1", "optional message bubble 2"], "offerAction": {"type": "none"}}',
       "Return 1 or 2 message bubbles.",
       "Use 1 bubble for short acknowledgements, confirmations, or simple one-sentence replies.",
       "Use 2 bubbles only when the reply naturally has two distinct parts, such as answering the lead first and then asking one useful follow-up question.",
       'Do not split tiny replies like "Siap kak, boleh."',
       "Do not return more than 2 bubbles.",
+      "Offer letter automation rules:",
+      'offerAction.type must be exactly one of "none", "ask_consent", "collect_missing_fields", or "generate_pdf".',
+      "Use offerAction.type none when the user is not discussing a product offering letter.",
+      "Use ask_consent when the user appears interested in a product or offering letter but has not clearly agreed to receive a generated PDF yet. The message should ask for permission to prepare the offer.",
+      'Treat short affirmative replies such as "boleh", "ya", "oke", "ok", "lanjut", or "setuju" as consent only when the recent conversation shows the AI just offered to prepare an offering letter.',
+      "Use collect_missing_fields when the user has consented but any non-defaultable PDF field is unavailable: customer name and at least one selected product item with name/unitPrice. The message should ask only for those missing required details.",
+      "Use generate_pdf only after clear consent and only when every required offerData field is grounded in the recent conversation, lead data, or relevant knowledge.",
+      'For generate_pdf, offerData must be valid JSON with this shape: {"customer": {"name": "Customer name", "company": "Company name if known"}, "items": [{"id": "SKU if known", "name": "Product name", "quantity": 1, "unitPrice": 100, "imageUrl": ""}]}.',
+      "Use relevant knowledge as the source of truth for product names and prices. Do not invent prices.",
+      "If SKU/id is missing from knowledge, omit item.id; the server will use the product name as SKU.",
+      "If description is missing from knowledge, do not ask for it and do not block PDF generation.",
+      "Do not ask the lead for offer ID, issue date, expiry date, notes, total amount, image URL, SKU, or description. The server fills or omits those fields.",
+      "If quantity is not discussed, omit quantity; the server defaults it to 1. Ask for quantity only when the selected product or price depends on quantity.",
+      'If customer company is not known, omit customer.company; the server will use the customer name or "Personal".',
+      "When type is generate_pdf, the server will send the PDF document after these messages, so keep the text concise and do not include a link.",
+      "For action types none and ask_consent, omit missingFields and offerData.",
+      "For collect_missing_fields, include missingFields and omit offerData.",
+      "For generate_pdf, include offerData and omit missingFields.",
     ].join("\n"),
   ].join("\n\n");
 }

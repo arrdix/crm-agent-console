@@ -4,7 +4,6 @@ export interface OfferingData {
   customer: {
     name: string;
     company: string;
-    email: string;
   };
   meta: {
     offerId: string;
@@ -104,7 +103,6 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
               <div className="mt-4 space-y-1">
                 <p className="text-xl font-semibold text-neutral-950">{data.customer.name}</p>
                 <p className="text-sm text-neutral-700">{data.customer.company}</p>
-                <p className="text-sm text-neutral-700">{data.customer.email}</p>
               </div>
             </div>
             <div className="text-sm leading-6 text-neutral-700">

@@ -1,6 +1,9 @@
 import type { organizations } from "@/db/schema";
+import { messages } from "@/db/schema";
+import { requireDb } from "@/db/require-db";
 import { generateAgentReply } from "@/lib/ai/pipeline";
-import { sendTelegramMessage } from "@/lib/telegram";
+import { buildOfferingDataFromDraft, generateOfferingPdf } from "@/lib/pdf/offering";
+import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
 
 export const AGENT_REPLY_DEBOUNCE_MS = 1 * 60 * 1000;
 
@@ -47,6 +50,50 @@ async function flushPendingReply(key: string, pending: PendingReply) {
       if (index < result.replyMessages.length - 1) {
         await wait(600);
       }
+    }
+  }
+
+  if (!result.dropped && result.offerAction?.type === "generate_pdf") {
+    try {
+      const offeringData = buildOfferingDataFromDraft(result.offerAction.offerData);
+      const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
+      const sent = await sendTelegramDocument(
+        pending.organization.telegramBotToken,
+        pending.chatId,
+        pdfBuffer,
+        filename,
+        "Berikut surat penawaran produknya.",
+      );
+
+      if (!sent) {
+        await sendTelegramMessage(
+          pending.organization.telegramBotToken,
+          pending.chatId,
+          "Maaf kak, surat penawarannya belum berhasil terkirim. Saya coba bantu lagi setelah ini.",
+        );
+
+        return;
+      }
+
+      await requireDb().insert(messages).values({
+        leadId: pending.leadId,
+        organizationId: pending.organization.id,
+        content: `Offering PDF sent: ${filename}`,
+        sender: "ai",
+        metadata: {
+          action: "generate_offering_pdf",
+          filename,
+          offerId: offeringData.meta.offerId,
+        },
+      });
+    } catch (error) {
+      console.error("Offering PDF action failed", error);
+
+      await sendTelegramMessage(
+        pending.organization.telegramBotToken,
+        pending.chatId,
+        "Maaf kak, surat penawarannya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
+      );
     }
   }
 }

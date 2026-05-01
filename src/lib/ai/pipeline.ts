@@ -4,7 +4,7 @@ import { requireDb } from "@/db/require-db";
 import { leads, messages, organizations } from "@/db/schema";
 import { generateGeminiJson } from "@/lib/ai/gemini";
 import { buildAgentReplyPrompt } from "@/lib/ai/reply-prompt";
-import { agentReplySchema } from "@/lib/ai/reply-output";
+import { agentReplySchema, type AgentReplyOutput } from "@/lib/ai/reply-output";
 import { retrieveKnowledge } from "@/lib/ai/vector-store";
 import {
   countUnlockedPillars,
@@ -57,6 +57,7 @@ export type PipelineResult = {
   reason?: string;
   leadId: string;
   replyMessages?: string[];
+  offerAction?: AgentReplyOutput["offerAction"];
 };
 
 export type RecordedIncomingMessage = {
@@ -276,7 +277,10 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
   }).catch((error) => {
     console.error("Reply generation failed; using fallback", error);
 
-    return { messages: ["Hi! Thanks for reaching out. How can I help you today?"] };
+    return {
+      messages: ["Hi! Thanks for reaching out. How can I help you today?"],
+      offerAction: { type: "none" as const },
+    };
   });
 
   const replyGeneratedAt = Date.now();
@@ -301,6 +305,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     dropped: false,
     leadId: lead.id,
     replyMessages: reply.messages,
+    offerAction: reply.offerAction,
   };
 }
 

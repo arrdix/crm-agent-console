@@ -24,6 +24,37 @@ export async function sendTelegramMessage(botToken: string, chatId: number, text
   return true;
 }
 
+export async function sendTelegramDocument(
+  botToken: string,
+  chatId: number,
+  document: Buffer,
+  filename: string,
+  caption?: string,
+) {
+  const body = new FormData();
+  const file = new Blob([new Uint8Array(document)], { type: "application/pdf" });
+
+  body.append("chat_id", chatId.toString());
+  body.append("document", file, filename);
+
+  if (caption) {
+    body.append("caption", caption);
+  }
+
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
+    method: "POST",
+    body,
+  });
+
+  if (!response.ok) {
+    console.error(`Telegram sendDocument failed with status ${response.status}`, await response.text());
+
+    return false;
+  }
+
+  return true;
+}
+
 export async function setTelegramWebhook(
   botToken: string,
   webhookUrl: string,
