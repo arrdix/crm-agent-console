@@ -19,7 +19,7 @@ const indexTextInputSchema = z.object({
 export type KnowledgeSourceSummary = {
   sourceName: string;
   chunks: number;
-  status: "indexed";
+  status: "indexed" | "queued" | "failed";
   indexedAt: string;
 };
 

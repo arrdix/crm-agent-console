@@ -1,3 +1,10 @@
+export type TelegramWebhookResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: string;
+    };
+
 export async function sendTelegramMessage(botToken: string, chatId: number, text: string) {
   const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
@@ -15,4 +22,50 @@ export async function sendTelegramMessage(botToken: string, chatId: number, text
   }
 
   return true;
+}
+
+export async function setTelegramWebhook(
+  botToken: string,
+  webhookUrl: string,
+  secretToken: string,
+): Promise<TelegramWebhookResult> {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: webhookUrl,
+        secret_token: secretToken,
+      }),
+    });
+
+    if (!response.ok) {
+      const message = await response.text();
+
+      console.error(`Telegram setWebhook failed with status ${response.status}`, message);
+
+      return {
+        ok: false,
+        error: message || `Telegram setWebhook failed with status ${response.status}.`,
+      };
+    }
+
+    const result = (await response.json()) as { ok?: boolean; description?: string };
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.description || "Telegram setWebhook was not accepted.",
+      };
+    }
+
+    return { ok: true };
+  } catch (error) {
+    console.error("Telegram setWebhook failed", error);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Telegram setWebhook failed.",
+    };
+  }
 }

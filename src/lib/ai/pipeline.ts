@@ -2,22 +2,45 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { leads, messages, organizations } from "@/db/schema";
-import { generateGeminiJson, generateGeminiText } from "@/lib/ai/gemini";
+import { generateGeminiJson } from "@/lib/ai/gemini";
 import { buildAgentReplyPrompt } from "@/lib/ai/reply-prompt";
+import { agentReplySchema } from "@/lib/ai/reply-output";
 import { retrieveKnowledge } from "@/lib/ai/vector-store";
-
-const qualificationStatusSchema = z.enum(["new", "qualifying", "qualified", "disqualified", "handoff"]);
+import {
+  countUnlockedPillars,
+  deriveQualification,
+  normalizeQualificationSummary,
+  qualificationPillars,
+  type QualificationPillarSummary,
+  type QualificationSummary,
+} from "@/lib/qualification";
 
 const spamCheckSchema = z.object({
   shouldDrop: z.boolean(),
   reason: z.string(),
 });
 
+const qualificationPillarSchema = z.object({
+  state: z.enum(["unknown", "identified", "negated"]),
+  value: z.string().nullable(),
+  evidence: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+
+const qualificationSummarySchema = z.object({
+  intent: qualificationPillarSchema,
+  budget: qualificationPillarSchema,
+  timeline: qualificationPillarSchema,
+  authority: qualificationPillarSchema,
+  unlockedPillars: z.number().int().min(0).max(4),
+  lastEvaluationReason: z.string(),
+  legacyStatus: z.string().optional(),
+});
+
 const leadExtractionSchema = z.object({
   name: z.string().nullable(),
   phone: z.string().nullable(),
-  intentScore: z.number().int().min(0).max(100),
-  qualificationStatus: qualificationStatusSchema,
+  qualificationSummary: qualificationSummarySchema,
 });
 
 export const pipelineInputSchema = z.object({
@@ -33,7 +56,7 @@ export type PipelineResult = {
   dropped: boolean;
   reason?: string;
   leadId: string;
-  replyText?: string;
+  replyMessages?: string[];
 };
 
 export type RecordedIncomingMessage = {
@@ -46,6 +69,54 @@ export type GenerateAgentReplyInput = {
   displayName: string | null;
   queryText: string;
 };
+
+function mergePillarSummary(
+  current: QualificationPillarSummary,
+  extracted: QualificationPillarSummary,
+  evaluatedAt: string,
+): QualificationPillarSummary {
+  if (extracted.state === "unknown" && current.state !== "unknown") {
+    return current;
+  }
+
+  if (extracted.state === "unknown") {
+    return {
+      state: "unknown",
+      value: null,
+      evidence: null,
+      updatedAt: null,
+    };
+  }
+
+  return {
+    state: extracted.state,
+    value: extracted.value,
+    evidence: extracted.evidence,
+    updatedAt: extracted.updatedAt ?? evaluatedAt,
+  };
+}
+
+function mergeQualificationSummary(currentInput: unknown, extractedInput: QualificationSummary): QualificationSummary {
+  const current = normalizeQualificationSummary(currentInput);
+  const extracted = normalizeQualificationSummary(extractedInput);
+  const evaluatedAt = new Date().toISOString();
+  const merged: QualificationSummary = {
+    ...current,
+    lastEvaluationReason: extracted.lastEvaluationReason || current.lastEvaluationReason,
+  };
+
+  for (const pillar of qualificationPillars) {
+    merged[pillar] = mergePillarSummary(current[pillar], extracted[pillar], evaluatedAt);
+  }
+
+  if (current.legacyStatus || extracted.legacyStatus) {
+    merged.legacyStatus = extracted.legacyStatus ?? current.legacyStatus;
+  }
+
+  merged.unlockedPillars = countUnlockedPillars(merged);
+
+  return merged;
+}
 
 export async function recordIncomingMessage(
   input: z.input<typeof pipelineInputSchema>,
@@ -95,6 +166,17 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     throw new Error("Lead not found for agent reply.");
   }
 
+  const recentMessages = await db
+    .select({
+      sender: messages.sender,
+      content: messages.content,
+    })
+    .from(messages)
+    .where(and(eq(messages.organizationId, input.organization.id), eq(messages.leadId, lead.id)))
+    .orderBy(desc(messages.createdAt))
+    .limit(8);
+
+  // TODO: Move anti-spam into a dedicated pre-DB flow if the product should drop troll messages before storage.
   const spamCheck = await generateGeminiJson({
     apiKey: input.organization.geminiApiKey,
     schema: spamCheckSchema,
@@ -123,11 +205,20 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     apiKey: input.organization.geminiApiKey,
     schema: leadExtractionSchema,
     prompt: [
-      "Extract CRM lead fields from this Telegram message.",
-      "Use null when a name or phone is not present. Intent score is 0-100.",
+      "Extract CRM lead fields and update cumulative lead qualification memory from this Telegram conversation.",
+      "Qualification is based on four pillars: intent, budget, timeline, and authority.",
+      "For each pillar, use state identified only when the information is clearly established, negated only when the lead explicitly contradicts prior information, and unknown when it is not present.",
+      "Preserve previously identified or negated pillar information unless the latest message explicitly changes it.",
+      "Do not calculate intentScore or qualificationStatus. The application will derive those deterministically from unlocked pillars.",
       `Current display name: ${input.displayName ?? "unknown"}`,
-      `Message: ${JSON.stringify(input.queryText)}`,
-      'JSON shape: {"name": string | null, "phone": string | null, "intentScore": number, "qualificationStatus": "new" | "qualifying" | "qualified" | "disqualified" | "handoff"}',
+      `Current lead qualification summary: ${JSON.stringify(normalizeQualificationSummary(lead.qualificationSummary))}`,
+      `Latest message batch: ${JSON.stringify(input.queryText)}`,
+      `Recent conversation:\n${recentMessages
+        .slice()
+        .reverse()
+        .map((message) => `${message.sender}: ${message.content}`)
+        .join("\n")}`,
+      'JSON shape: {"name": string | null, "phone": string | null, "qualificationSummary": {"intent": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "budget": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "timeline": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "authority": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "unlockedPillars": number, "lastEvaluationReason": string}}',
     ].join("\n"),
   }).catch((error) => {
     console.error("Lead extraction failed; using defaults", error);
@@ -135,18 +226,22 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     return {
       name: null,
       phone: null,
-      intentScore: 10,
-      qualificationStatus: "new" as const,
+      qualificationSummary: normalizeQualificationSummary(lead.qualificationSummary),
     };
   });
+
+  const qualificationSummary = mergeQualificationSummary(lead.qualificationSummary, extraction.qualificationSummary);
+  const qualification = deriveQualification(qualificationSummary, true);
+  qualificationSummary.unlockedPillars = qualification.unlockedPillars;
 
   const [updatedLead] = await db
     .update(leads)
     .set({
       name: extraction.name ?? lead.name,
       phone: extraction.phone ?? lead.phone,
-      intentScore: extraction.intentScore,
-      qualificationStatus: extraction.qualificationStatus,
+      intentScore: qualification.intentScore,
+      qualificationStatus: qualification.qualificationStatus,
+      qualificationSummary,
       updatedAt: sql`now()`,
     })
     .where(eq(leads.id, lead.id))
@@ -163,50 +258,49 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     return [];
   });
 
-  const recentMessages = await db
-    .select({
-      sender: messages.sender,
-      content: messages.content,
-    })
-    .from(messages)
-    .where(and(eq(messages.organizationId, input.organization.id), eq(messages.leadId, lead.id)))
-    .orderBy(desc(messages.createdAt))
-    .limit(8);
-
-  const replyText = await generateGeminiText(
-    input.organization.geminiApiKey,
-    buildAgentReplyPrompt({
+  const reply = await generateGeminiJson({
+    apiKey: input.organization.geminiApiKey,
+    schema: agentReplySchema,
+    prompt: buildAgentReplyPrompt({
       organization: input.organization,
       lead: {
         name: updatedLead.name,
         phone: updatedLead.phone,
         intentScore: updatedLead.intentScore,
         qualificationStatus: updatedLead.qualificationStatus,
+        qualificationSummary: normalizeQualificationSummary(updatedLead.qualificationSummary),
       },
       knowledgeChunks,
       recentMessages: recentMessages.reverse(),
     }),
-  ).catch((error) => {
+  }).catch((error) => {
     console.error("Reply generation failed; using fallback", error);
 
-    return "Hi! Thanks for reaching out. How can I help you today?";
+    return { messages: ["Hi! Thanks for reaching out. How can I help you today?"] };
   });
 
-  await db.insert(messages).values({
-    leadId: lead.id,
-    organizationId: input.organization.id,
-    content: replyText,
-    sender: "ai",
-    metadata: {
-      model: "gemini-2.5-flash",
-      retrievedKnowledgeIds: knowledgeChunks.map((chunk) => chunk.id),
-    },
-  });
+  const replyGeneratedAt = Date.now();
+
+  await db.insert(messages).values(
+    reply.messages.map((content, index) => ({
+      leadId: lead.id,
+      organizationId: input.organization.id,
+      content,
+      sender: "ai" as const,
+      metadata: {
+        model: "gemini-2.5-flash",
+        retrievedKnowledgeIds: knowledgeChunks.map((chunk) => chunk.id),
+        bubbleIndex: index,
+        bubbleCount: reply.messages.length,
+      },
+      createdAt: new Date(replyGeneratedAt + index),
+    })),
+  );
 
   return {
     dropped: false,
     leadId: lead.id,
-    replyText,
+    replyMessages: reply.messages,
   };
 }
 

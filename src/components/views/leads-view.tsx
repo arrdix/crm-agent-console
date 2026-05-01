@@ -61,10 +61,6 @@ function getLeadScore(lead: LeadListItem) {
     return Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0
 }
 
-function getSourceLabel(source: string) {
-    return source === 'Telegram' ? 'WhatsApp Link' : source
-}
-
 function getDocType(doc: string) {
     const extension = doc.split('.').pop()?.toUpperCase()
     return extension === 'DOCX' ? 'DOC' : extension || 'DOC'
@@ -75,23 +71,23 @@ function buildTabs(leads: LeadListItem[]): LeadTab[] {
         { label: 'All Leads', count: leads.length, predicate: () => true },
         {
             label: 'High Intent',
-            count: leads.filter((lead) => getLeadScore(lead) >= 70).length,
-            predicate: (lead) => getLeadScore(lead) >= 70,
+            count: leads.filter((lead) => lead.stage === 'High Intent').length,
+            predicate: (lead) => lead.stage === 'High Intent',
         },
         {
-            label: 'Booked',
-            count: leads.filter((lead) => ['Booked', 'Qualified'].includes(lead.stage)).length,
-            predicate: (lead) => ['Booked', 'Qualified'].includes(lead.stage),
+            label: 'Medium Intent',
+            count: leads.filter((lead) => lead.stage === 'Medium Intent').length,
+            predicate: (lead) => lead.stage === 'Medium Intent',
         },
         {
-            label: 'Support',
-            count: leads.filter((lead) => ['Support', 'Handoff'].includes(lead.stage)).length,
-            predicate: (lead) => ['Support', 'Handoff'].includes(lead.stage),
+            label: 'Closing',
+            count: leads.filter((lead) => lead.stage === 'Closing').length,
+            predicate: (lead) => lead.stage === 'Closing',
         },
         {
             label: 'Cold',
-            count: leads.filter((lead) => getLeadScore(lead) < 35 || lead.stage === 'New').length,
-            predicate: (lead) => getLeadScore(lead) < 35 || lead.stage === 'New',
+            count: leads.filter((lead) => ['Cold', 'New'].includes(lead.stage)).length,
+            predicate: (lead) => ['Cold', 'New'].includes(lead.stage),
         },
     ]
 }
@@ -133,9 +129,6 @@ function LeadCard({
                         <span className="block truncate text-xs font-bold leading-tight text-[var(--text)]">
                             {lead.name}
                         </span>
-                        <span className="mt-1 block truncate text-xs font-semibold leading-tight text-[var(--text-muted)]">
-                            {lead.company}
-                        </span>
                     </span>
                 </div>
                 <span className="text-right">
@@ -172,8 +165,7 @@ function LeadCard({
                     {lead.stage}
                 </span>
                 <span className="min-w-0 truncate text-right text-xs font-semibold text-[var(--text-subtle)]">
-                    {getSourceLabel(lead.source)}{' '}
-                    <span className="px-1 text-[var(--text-subtle)]">·</span> {lead.date}
+                    {lead.date}
                 </span>
             </div>
         </button>
@@ -213,8 +205,6 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
             <dl className="space-y-0">
                 {[
                     ['Phone', lead.phone],
-                    ['Company', lead.company],
-                    ['Source', getSourceLabel(lead.source)],
                     ['Acquired', acquired],
                 ].map(([label, value]) => (
                     <div

@@ -2,7 +2,7 @@ import type { organizations } from "@/db/schema";
 import { generateAgentReply } from "@/lib/ai/pipeline";
 import { sendTelegramMessage } from "@/lib/telegram";
 
-export const AGENT_REPLY_DEBOUNCE_MS = 2 * 60 * 1000;
+export const AGENT_REPLY_DEBOUNCE_MS = 1 * 60 * 1000;
 
 type PendingReply = {
   timer: ReturnType<typeof setTimeout>;
@@ -15,6 +15,12 @@ type PendingReply = {
 };
 
 const pendingReplies = new Map<string, PendingReply>();
+
+function wait(ms: number) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
 
 function pendingReplyKey(organizationId: string, chatId: number, telegramUserId: string) {
   return `${organizationId}:${chatId}:${telegramUserId}`;
@@ -34,8 +40,14 @@ async function flushPendingReply(key: string, pending: PendingReply) {
     queryText: pending.messages.join("\n"),
   });
 
-  if (!result.dropped && result.replyText) {
-    await sendTelegramMessage(pending.organization.telegramBotToken, pending.chatId, result.replyText);
+  if (!result.dropped && result.replyMessages?.length) {
+    for (let index = 0; index < result.replyMessages.length; index += 1) {
+      await sendTelegramMessage(pending.organization.telegramBotToken, pending.chatId, result.replyMessages[index]);
+
+      if (index < result.replyMessages.length - 1) {
+        await wait(600);
+      }
+    }
   }
 }
 

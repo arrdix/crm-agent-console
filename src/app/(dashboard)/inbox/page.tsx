@@ -4,6 +4,11 @@ import { InboxView } from "@/components/views/inbox-view";
 import { requireDb } from "@/db/require-db";
 import { leads, messages } from "@/db/schema";
 import { requireCurrentOrganization } from "@/lib/current-company";
+import {
+  normalizeQualificationSummary,
+  qualificationStatusLabel,
+  qualificationStatusTone,
+} from "@/lib/qualification";
 
 const MAX_LEADS = 100;
 const MAX_MESSAGES = 1000;
@@ -24,52 +29,12 @@ function formatTime(date: Date) {
   }).format(date);
 }
 
-function statusLabel(status: string, score: number) {
-  if (status === "handoff") {
-    return "Handoff";
-  }
-
-  if (status === "qualified") {
-    return "Qualified";
-  }
-
-  if (status === "disqualified") {
-    return "Disqualified";
-  }
-
-  if (score >= 70) {
-    return "High Intent";
-  }
-
-  if (score >= 35 || status === "qualifying") {
-    return "Qualifying";
-  }
-
-  return "New";
-}
-
-function statusTone(status: string, score: number) {
-  if (status === "disqualified") {
-    return "error" as const;
-  }
-
-  if (status === "handoff") {
-    return "muted" as const;
-  }
-
-  if (status === "qualified") {
-    return "success" as const;
-  }
-
-  if (score >= 70) {
-    return "accent" as const;
-  }
-
-  if (score >= 35 || status === "qualifying") {
-    return "blue" as const;
-  }
-
-  return "muted" as const;
+function formatDate(date: Date) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
 }
 
 function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows: MessageRow[]) {
@@ -89,9 +54,17 @@ function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows:
       return {
         id: lead.id,
         name: lead.name?.trim() || `Telegram user ${lead.telegramUserId}`,
-        phone: lead.phone?.trim() || lead.telegramUserId,
-        intent: statusLabel(lead.qualificationStatus, lead.intentScore),
-        tone: statusTone(lead.qualificationStatus, lead.intentScore),
+        telegramUserId: lead.telegramUserId,
+        phone: lead.phone?.trim() || "",
+        firstContact: formatDate(lead.createdAt),
+        intent: qualificationStatusLabel(lead.qualificationStatus),
+        tone: qualificationStatusTone(lead.qualificationStatus),
+        qualificationScore: lead.intentScore,
+        qualificationStatus: {
+          label: qualificationStatusLabel(lead.qualificationStatus),
+          tone: qualificationStatusTone(lead.qualificationStatus),
+        },
+        qualificationSummary: normalizeQualificationSummary(lead.qualificationSummary),
         summary: latestMessage?.content ?? "No messages yet.",
         time: latestMessage ? formatTime(latestMessage.createdAt) : formatTime(lead.updatedAt),
         lastMessageAt: latestMessage?.createdAt.toISOString() ?? lead.updatedAt.toISOString(),
@@ -108,9 +81,14 @@ function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows:
     .map((conversation) => ({
       id: conversation.id,
       name: conversation.name,
+      telegramUserId: conversation.telegramUserId,
       phone: conversation.phone,
+      firstContact: conversation.firstContact,
       intent: conversation.intent,
       tone: conversation.tone,
+      qualificationScore: conversation.qualificationScore,
+      qualificationStatus: conversation.qualificationStatus,
+      qualificationSummary: conversation.qualificationSummary,
       summary: conversation.summary,
       time: conversation.time,
       unread: conversation.unread,

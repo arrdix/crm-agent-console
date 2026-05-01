@@ -1,11 +1,31 @@
 'use client'
 
-import { Bot, CheckCheck, Lock, MoreHorizontal, Paperclip, Send, UserRound } from 'lucide-react'
+import {
+    Bot,
+    CalendarDays,
+    CheckCheck,
+    CircleHelp,
+    CircleMinus,
+    CircleUserRound,
+    Hash,
+    Lock,
+    MoreHorizontal,
+    Paperclip,
+    Phone,
+    Send,
+    ShieldCheck,
+    UserRound,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import type {
+    QualificationPillar,
+    QualificationPillarState,
+    QualificationSummary,
+} from '@/lib/qualification'
 import { actionLog, cn } from '@/lib/utils'
 
 type ConversationMessage = {
@@ -18,9 +38,17 @@ type ConversationMessage = {
 type Conversation = {
     id: string
     name: string
+    telegramUserId: string
     phone: string
+    firstContact: string
     intent: string
     tone: 'accent' | 'success' | 'warn' | 'error' | 'purple' | 'blue' | 'muted'
+    qualificationScore: number
+    qualificationStatus: {
+        label: string
+        tone: 'accent' | 'success' | 'warn' | 'error' | 'purple' | 'blue' | 'muted'
+    }
+    qualificationSummary: QualificationSummary
     summary: string
     time: string
     unread: number
@@ -45,6 +73,49 @@ function getInitials(name: string) {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
+const qualificationPillarMeta: Array<{ key: QualificationPillar; label: string }> = [
+    { key: 'intent', label: 'Intent' },
+    { key: 'budget', label: 'Budget' },
+    { key: 'timeline', label: 'Timeline' },
+    { key: 'authority', label: 'Authority' },
+]
+
+function stateTone(state: QualificationPillarState) {
+    if (state === 'identified') {
+        return 'success'
+    }
+
+    if (state === 'negated') {
+        return 'error'
+    }
+
+    return 'muted'
+}
+
+function stateLabel(state: QualificationPillarState) {
+    if (state === 'identified') {
+        return 'Identified'
+    }
+
+    if (state === 'negated') {
+        return 'Negated'
+    }
+
+    return 'Unknown'
+}
+
+function StateIcon({ state }: { state: QualificationPillarState }) {
+    if (state === 'identified') {
+        return <ShieldCheck className="size-3.5 text-[var(--success)]" />
+    }
+
+    if (state === 'negated') {
+        return <CircleMinus className="size-3.5 text-[var(--error)]" />
+    }
+
+    return <CircleHelp className="size-3.5 text-[var(--text-subtle)]" />
+}
+
 export function InboxView({ conversations }: InboxViewProps) {
     const [selectedChatId, setSelectedChatId] = useState<string | null>(
         conversations[0]?.id ?? null,
@@ -52,6 +123,8 @@ export function InboxView({ conversations }: InboxViewProps) {
     const chat =
         conversations.find((conversation) => conversation.id === selectedChatId) ?? conversations[0]
     const clientInitials = chat ? getInitials(chat.name) : ''
+    const qualificationScore = chat ? Math.max(0, Math.min(100, chat.qualificationScore)) : 0
+    const headerContactLine = chat ? chat.phone || `Telegram ${chat.telegramUserId}` : ''
 
     if (!chat) {
         return (
@@ -66,7 +139,7 @@ export function InboxView({ conversations }: InboxViewProps) {
 
     return (
         <div className="flex h-full min-h-0 overflow-hidden">
-            <aside className="relative z-20 flex w-[300px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--app-bg)]">
+            <aside className="relative z-20 flex w-[350px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--app-bg)]">
                 <div className="border-b border-[var(--border)] p-4">
                     <p className="text-[12px] uppercase tracking-[0.14em] text-[var(--text-subtle)]">
                         Inbox
@@ -119,7 +192,9 @@ export function InboxView({ conversations }: InboxViewProps) {
                 <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border)] px-5">
                     <div>
                         <h2 className="text-sm font-semibold text-[var(--text)]">{chat.name}</h2>
-                        <p className="text-[12px] text-[var(--text-muted)]">{chat.phone}</p>
+                        <p className="max-w-[320px] truncate text-[12px] text-[var(--text-muted)]">
+                            {headerContactLine}
+                        </p>
                     </div>
                     <div className="flex items-center gap-2">
                         <Badge tone={chat.tone}>{chat.intent}</Badge>
@@ -144,7 +219,10 @@ export function InboxView({ conversations }: InboxViewProps) {
                         return (
                             <div
                                 key={message.id}
-                                className={cn('flex gap-3', isClient ? 'justify-start' : 'justify-end')}
+                                className={cn(
+                                    'flex gap-3',
+                                    isClient ? 'justify-start' : 'justify-end',
+                                )}
                             >
                                 {isClient ? (
                                     <span
@@ -209,22 +287,127 @@ export function InboxView({ conversations }: InboxViewProps) {
                 </div>
             </section>
 
-            <aside className="relative z-0 min-h-0 w-[325px] shrink-0 overflow-y-auto border-l border-[var(--border)] bg-[var(--app-bg)] p-4">
+            <aside className="relative z-0 min-h-0 w-[400px] shrink-0 overflow-y-auto border-l border-[var(--border)] bg-[var(--app-bg)] p-4">
                 <Card className="p-4">
-                    <p className="text-[12px] text-[var(--text-muted)]">Latest Message</p>
-                    <p className="mt-2 text-xs leading-5 text-[var(--text)]">{chat.summary}</p>
+                    <div className="flex items-center justify-between gap-3">
+                        <div>
+                            <p className="text-[12px] text-[var(--text-muted)]">User Info</p>
+                            <h3 className="mt-1 truncate text-sm font-semibold text-[var(--text)]">
+                                {chat.name}
+                            </h3>
+                        </div>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+                            <CircleUserRound className="size-4" />
+                        </span>
+                    </div>
+                    <div className="mt-4 space-y-3">
+                        <div className="flex items-start gap-2.5">
+                            <Hash className="mt-0.5 size-3.5 shrink-0 text-[var(--text-subtle)]" />
+                            <div className="min-w-0">
+                                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-subtle)]">
+                                    Telegram ID
+                                </p>
+                                <p className="mt-0.5 truncate text-xs text-[var(--text)]">
+                                    {chat.telegramUserId}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                            <Phone className="mt-0.5 size-3.5 shrink-0 text-[var(--text-subtle)]" />
+                            <div className="min-w-0">
+                                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-subtle)]">
+                                    Phone
+                                </p>
+                                <p className="mt-0.5 break-words text-xs text-[var(--text)]">
+                                    {chat.phone || 'Not captured yet'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                            <CalendarDays className="mt-0.5 size-3.5 shrink-0 text-[var(--text-subtle)]" />
+                            <div className="min-w-0">
+                                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-subtle)]">
+                                    First Contact
+                                </p>
+                                <p className="mt-0.5 text-xs text-[var(--text)]">
+                                    {chat.firstContact}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
                 </Card>
                 <Card className="mt-3 p-4">
-                    <p className="text-[12px] text-[var(--text-muted)]">Next Best Action</p>
-                    <Button onClick={actionLog} className="mt-3 w-full">
-                        Qualify & book demo
-                    </Button>
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-[12px] text-[var(--text-muted)]">
+                            Qualification Summary
+                        </p>
+                        <span className="text-[12px] text-[var(--text-subtle)]">
+                            {chat.qualificationSummary.unlockedPillars}/4
+                        </span>
+                    </div>
+                    <div className="mt-3 space-y-2.5">
+                        {qualificationPillarMeta.map((pillar) => {
+                            const item = chat.qualificationSummary[pillar.key]
+                            const detail = item.value || item.evidence || 'Not captured yet.'
+
+                            return (
+                                <div
+                                    key={pillar.key}
+                                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <StateIcon state={item.state} />
+                                            <p className="truncate text-xs font-semibold text-[var(--text)]">
+                                                {pillar.label}
+                                            </p>
+                                        </div>
+                                        <Badge tone={stateTone(item.state)}>
+                                            {stateLabel(item.state)}
+                                        </Badge>
+                                    </div>
+                                    <p className="mt-2 break-words text-[12px] leading-5 text-[var(--text-muted)]">
+                                        {detail}
+                                    </p>
+                                    {item.value && item.evidence ? (
+                                        <p className="mt-1 line-clamp-2 text-[12px] leading-5 text-[var(--text-subtle)]">
+                                            {item.evidence}
+                                        </p>
+                                    ) : null}
+                                </div>
+                            )
+                        })}
+                    </div>
                 </Card>
                 <Card className="mt-3 p-4">
-                    <p className="text-[12px] text-[var(--text-muted)]">Reply Mode</p>
-                    <p className="mt-2 text-[12px] leading-5 text-[var(--text-muted)]">
-                        Read-only. Manual replies and realtime updates are reserved for the next
-                        pass.
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <p className="text-[12px] text-[var(--text-muted)]">Qualification</p>
+                            <p className="mt-1 text-2xl font-semibold text-[var(--text)]">
+                                {qualificationScore}
+                                <span className="text-xs font-medium text-[var(--text-subtle)]">
+                                    /100
+                                </span>
+                            </p>
+                        </div>
+                        <Badge tone={chat.qualificationStatus.tone}>
+                            {chat.qualificationStatus.label}
+                        </Badge>
+                    </div>
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]">
+                        <div
+                            className="h-full rounded-full bg-[var(--accent)]"
+                            style={{ width: `${qualificationScore}%` }}
+                        />
+                    </div>
+                    <div className="mt-3 flex items-center justify-between text-[12px]">
+                        <span className="text-[var(--text-muted)]">Unlocked pillars</span>
+                        <span className="font-medium text-[var(--text)]">
+                            {chat.qualificationSummary.unlockedPillars} of 4
+                        </span>
+                    </div>
+                    <p className="mt-3 break-words text-[12px] leading-5 text-[var(--text-muted)]">
+                        {chat.qualificationSummary.lastEvaluationReason}
                     </p>
                 </Card>
             </aside>

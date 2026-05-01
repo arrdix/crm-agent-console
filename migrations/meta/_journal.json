@@ -22,6 +22,20 @@
       "when": 1777540000000,
       "tag": "0002_auth_company",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1777540100000,
+      "tag": "0003_lead_qualification_pillars",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1777619191229,
+      "tag": "0004_misty_red_wolf",
+      "breakpoints": true
     }
   ]
 }

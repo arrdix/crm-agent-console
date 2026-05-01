@@ -14,14 +14,15 @@ import {
   vector,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { QualificationSummary } from "@/lib/qualification";
 
 export const messageSenderEnum = pgEnum("message_sender", ["ai", "user", "human"]);
 export const qualificationStatusEnum = pgEnum("qualification_status", [
   "new",
-  "qualifying",
-  "qualified",
-  "disqualified",
-  "handoff",
+  "cold",
+  "medium_intent",
+  "high_intent",
+  "closing",
 ]);
 
 export const users = pgTable("user", {
@@ -55,6 +56,7 @@ export const organizations = pgTable("organizations", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex("organizations_owner_user_id_unique").on(table.ownerUserId),
+  uniqueIndex("organizations_telegram_webhook_secret_unique").on(table.telegramWebhookSecret),
 ]);
 
 export const accounts = pgTable(
@@ -136,6 +138,7 @@ export const leads = pgTable(
     phone: varchar("phone", { length: 64 }),
     intentScore: integer("intent_score").notNull().default(0),
     qualificationStatus: qualificationStatusEnum("qualification_status").notNull().default("new"),
+    qualificationSummary: jsonb("qualification_summary").$type<QualificationSummary>().notNull().default({} as QualificationSummary),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

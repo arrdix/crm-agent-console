@@ -6,9 +6,7 @@ import { organizations } from "@/db/schema";
 import { recordIncomingMessage } from "@/lib/ai/pipeline";
 import { scheduleAgentReply } from "@/lib/ai/reply-debounce";
 
-const routeParamsSchema = z.object({
-  orgId: z.string().uuid(),
-});
+export const runtime = "nodejs";
 
 const telegramUserSchema = z.object({
   id: z.number(),
@@ -41,20 +39,44 @@ function displayNameFromTelegramUser(user: z.infer<typeof telegramUserSchema> | 
   return name || user.username || null;
 }
 
-export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhooks/telegram/[orgId]">) {
+function errorCode(error: unknown) {
+  if (error && typeof error === "object" && "code" in error) {
+    return error.code;
+  }
+
+  return null;
+}
+
+function isDatabaseConnectivityError(error: unknown) {
+  const code = errorCode(error);
+
+  if (code === "ETIMEDOUT" || code === "ECONNRESET" || code === "CONNECT_TIMEOUT") {
+    return true;
+  }
+
+  if (error && typeof error === "object" && "cause" in error) {
+    return isDatabaseConnectivityError(error.cause);
+  }
+
+  return false;
+}
+
+export async function POST(request: NextRequest) {
   try {
-    const { orgId } = routeParamsSchema.parse(await ctx.params);
-    const db = requireDb();
-
-    const [organization] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1);
-
-    if (!organization) {
-      return Response.json({ ok: false, error: "Organization not found." }, { status: 404 });
-    }
-
     const secret = request.headers.get("x-telegram-bot-api-secret-token");
 
-    if (secret !== organization.telegramWebhookSecret) {
+    if (!secret) {
+      return Response.json({ ok: false, error: "Missing Telegram webhook secret." }, { status: 401 });
+    }
+
+    const db = requireDb();
+    const [organization] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.telegramWebhookSecret, secret))
+      .limit(1);
+
+    if (!organization) {
       return Response.json({ ok: false, error: "Invalid Telegram webhook secret." }, { status: 401 });
     }
 
@@ -91,10 +113,20 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
   } catch (error) {
     console.error("Telegram webhook failed", error);
 
+    if (isDatabaseConnectivityError(error)) {
+      return Response.json(
+        {
+          ok: false,
+          error: "Database connection is temporarily unavailable.",
+        },
+        { status: 503 },
+      );
+    }
+
     return Response.json(
       {
         ok: false,
-        error: error instanceof Error ? error.message : "Telegram webhook failed.",
+        error: "Telegram webhook failed.",
       },
       { status: 500 },
     );

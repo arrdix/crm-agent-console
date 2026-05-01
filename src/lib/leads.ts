@@ -4,6 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireDb } from "@/db/require-db";
 import { knowledgeVault, leads, messages } from "@/db/schema";
 import type { Tone } from "@/lib/mock-data";
+import { qualificationStatusLabel, qualificationStatusTone } from "@/lib/qualification";
 
 const MAX_LEADS = 100;
 const MAX_MESSAGES_FOR_EVIDENCE = 500;
@@ -18,9 +19,7 @@ export type LeadCustomField = {
 export type LeadListItem = {
   id: string;
   name: string;
-  company: string;
   phone: string;
-  source: string;
   date: string;
   stage: string;
   tone: Tone;
@@ -32,8 +31,8 @@ export type LeadListItem = {
 export type LeadMetrics = {
   activeLeads: number;
   averageIntent: number;
-  qualified: number;
-  needsHandoff: number;
+  highIntent: number;
+  closing: number;
 };
 
 export type LeadListResult = {
@@ -45,54 +44,6 @@ type MessageEvidenceRow = {
   leadId: string;
   metadata: Record<string, unknown>;
 };
-
-function statusLabel(status: LeadRow["qualificationStatus"], score: number) {
-  if (status === "handoff") {
-    return "Handoff";
-  }
-
-  if (status === "qualified") {
-    return "Qualified";
-  }
-
-  if (status === "disqualified") {
-    return "Disqualified";
-  }
-
-  if (score >= 70) {
-    return "High Intent";
-  }
-
-  if (score >= 35 || status === "qualifying") {
-    return "Qualifying";
-  }
-
-  return "New";
-}
-
-function statusTone(status: LeadRow["qualificationStatus"], score: number): Tone {
-  if (status === "disqualified") {
-    return "error";
-  }
-
-  if (status === "qualified") {
-    return "success";
-  }
-
-  if (status === "handoff") {
-    return "muted";
-  }
-
-  if (score >= 70) {
-    return "accent";
-  }
-
-  if (score >= 35 || status === "qualifying") {
-    return "blue";
-  }
-
-  return "muted";
-}
 
 function formatLeadDate(date: Date) {
   return new Intl.DateTimeFormat("en-US", {
@@ -146,8 +97,8 @@ function buildMetrics(leadRows: LeadRow[]): LeadMetrics {
   return {
     activeLeads: leadRows.length,
     averageIntent: leadRows.length > 0 ? Math.round(totalIntent / leadRows.length) : 0,
-    qualified: leadRows.filter((lead) => lead.qualificationStatus === "qualified").length,
-    needsHandoff: leadRows.filter((lead) => lead.qualificationStatus === "handoff").length,
+    highIntent: leadRows.filter((lead) => lead.qualificationStatus === "high_intent").length,
+    closing: leadRows.filter((lead) => lead.qualificationStatus === "closing").length,
   };
 }
 
@@ -198,17 +149,15 @@ export async function listLeadsForOrganization(organizationId: string): Promise<
     leads: leadRows.map((lead) => ({
       id: lead.id,
       name: lead.name?.trim() || `Telegram user ${lead.telegramUserId}`,
-      company: "Telegram CRM",
       phone: lead.phone?.trim() || lead.telegramUserId,
-      source: "Telegram",
       date: formatLeadDate(lead.updatedAt),
-      stage: statusLabel(lead.qualificationStatus, lead.intentScore),
-      tone: statusTone(lead.qualificationStatus, lead.intentScore),
+      stage: qualificationStatusLabel(lead.qualificationStatus),
+      tone: qualificationStatusTone(lead.qualificationStatus),
       value: `${lead.intentScore}%`,
       docs: docsByLead.get(lead.id) ?? [],
       customFields: [
         { label: "Intent score", value: `${lead.intentScore}/100` },
-        { label: "Qualification", value: statusLabel(lead.qualificationStatus, lead.intentScore) },
+        { label: "Qualification", value: qualificationStatusLabel(lead.qualificationStatus) },
         { label: "Telegram ID", value: lead.telegramUserId },
         { label: "First seen", value: formatDateTime(lead.createdAt) },
         { label: "Last updated", value: formatDateTime(lead.updatedAt) },

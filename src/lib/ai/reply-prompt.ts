@@ -1,5 +1,6 @@
 import type { messages, organizations } from "@/db/schema";
 import type { RetrievedKnowledgeChunk } from "@/lib/ai/vector-store";
+import type { QualificationSummary } from "@/lib/qualification";
 
 type AgentOrganization = Pick<
   typeof organizations.$inferSelect,
@@ -11,6 +12,7 @@ type ReplyLead = {
   phone: string | null;
   intentScore: number;
   qualificationStatus: string;
+  qualificationSummary?: QualificationSummary;
 };
 
 type ReplyMessage = Pick<typeof messages.$inferSelect, "sender" | "content">;
@@ -38,6 +40,14 @@ export function buildAgentReplyPrompt({
     `Lead:\n${JSON.stringify(lead)}`,
     `Relevant knowledge:\n${knowledgeChunks.map((chunk) => `- ${chunk.chunkText}`).join("\n") || "- No matching knowledge found."}`,
     `Recent conversation:\n${recentMessages.map((message) => `${message.sender}: ${message.content}`).join("\n")}`,
-    "Write the next Telegram reply.",
+    [
+      "Return the next Telegram reply as JSON with this exact shape:",
+      '{"messages": ["message bubble 1", "optional message bubble 2"]}',
+      "Return 1 or 2 message bubbles.",
+      "Use 1 bubble for short acknowledgements, confirmations, or simple one-sentence replies.",
+      "Use 2 bubbles only when the reply naturally has two distinct parts, such as answering the lead first and then asking one useful follow-up question.",
+      'Do not split tiny replies like "Siap kak, boleh."',
+      "Do not return more than 2 bubbles.",
+    ].join("\n"),
   ].join("\n\n");
 }

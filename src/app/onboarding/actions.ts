@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { getOwnedOrganization, requireCurrentUser } from "@/lib/current-company";
+import { setTelegramWebhook } from "@/lib/telegram";
 
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, "Company name is required.").max(160, "Company name is too long."),
@@ -25,6 +26,16 @@ export type CreateCompanyState = {
 function formValue(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
+}
+
+function buildTelegramWebhookUrl() {
+  const appBaseUrl = process.env.APP_BASE_URL?.trim().replace(/\/+$/, "");
+
+  if (!appBaseUrl) {
+    return null;
+  }
+
+  return `${appBaseUrl}/api/webhooks/telegram`;
 }
 
 export async function createCompany(_state: CreateCompanyState, formData: FormData): Promise<CreateCompanyState> {
@@ -93,6 +104,28 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
   }
 
   await db.update(organizations).set({ ownerUserId: user.id }).where(eq(organizations.id, organization.id));
+
+  const webhookUrl = buildTelegramWebhookUrl();
+
+  if (!webhookUrl) {
+    return {
+      status: "error",
+      message: "Company settings were saved, but Telegram webhook registration failed: APP_BASE_URL is not configured.",
+    };
+  }
+
+  const webhookResult = await setTelegramWebhook(
+    parsed.data.telegramBotToken,
+    webhookUrl,
+    parsed.data.telegramWebhookSecret,
+  );
+
+  if (!webhookResult.ok) {
+    return {
+      status: "error",
+      message: `Company settings were saved, but Telegram webhook registration failed: ${webhookResult.error}`,
+    };
+  }
 
   return {
     status: "success",
