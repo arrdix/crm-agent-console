@@ -53,5 +53,5 @@ export async function getPostSignInPath() {
 
   const organization = await getOwnedOrganization(user.id);
 
-  return organization ? "/leads" : "/onboarding";
+  return organization ? "/dashboard" : "/onboarding";
 }

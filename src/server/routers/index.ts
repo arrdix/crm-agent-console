@@ -1,3 +1,4 @@
+import { dashboardRouter } from "@/server/routers/dashboard";
 import { integrationsRouter } from "@/server/routers/integrations";
 import { leadsRouter } from "@/server/routers/leads";
 import { messagesRouter } from "@/server/routers/messages";
@@ -6,6 +7,7 @@ import { vaultRouter } from "@/server/routers/vault";
 import { router } from "@/server/trpc";
 
 export const appRouter = router({
+  dashboard: dashboardRouter,
   integrations: integrationsRouter,
   leads: leadsRouter,
   messages: messagesRouter,

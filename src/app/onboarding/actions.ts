@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
+import { APP_BASE_URL } from "@/lib/app-config";
 import { getOwnedOrganization, requireCurrentUser } from "@/lib/current-company";
+import { recordIntegrationHealthEvent } from "@/lib/integration-health";
 import { setTelegramWebhook } from "@/lib/telegram";
 
 const onboardingSchema = z.object({
@@ -29,13 +31,35 @@ function formValue(formData: FormData, key: string) {
 }
 
 function buildTelegramWebhookUrl() {
-  const appBaseUrl = process.env.APP_BASE_URL?.trim().replace(/\/+$/, "");
+  const appBaseUrl = APP_BASE_URL.trim().replace(/\/+$/, "");
 
   if (!appBaseUrl) {
     return null;
   }
 
   return `${appBaseUrl}/api/webhooks/telegram`;
+}
+
+async function recordTelegramWebhookHealth(input: {
+  organizationId: string;
+  status: "success" | "failed";
+  errorSummary?: string;
+  webhookUrlConfigured: boolean;
+}) {
+  try {
+    await recordIntegrationHealthEvent({
+      organizationId: input.organizationId,
+      service: "telegram_webhook",
+      operation: "setWebhook",
+      status: input.status,
+      errorSummary: input.errorSummary,
+      metadata: {
+        webhookUrlConfigured: input.webhookUrlConfigured,
+      },
+    });
+  } catch (error) {
+    console.error("Telegram webhook health event recording failed", error);
+  }
 }
 
 export async function createCompany(_state: CreateCompanyState, formData: FormData): Promise<CreateCompanyState> {
@@ -108,6 +132,13 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
   const webhookUrl = buildTelegramWebhookUrl();
 
   if (!webhookUrl) {
+    await recordTelegramWebhookHealth({
+      organizationId: organization.id,
+      status: "failed",
+      errorSummary: "APP_BASE_URL is not configured.",
+      webhookUrlConfigured: false,
+    });
+
     return {
       status: "error",
       message: "Company settings were saved, but Telegram webhook registration failed: APP_BASE_URL is not configured.",
@@ -121,11 +152,24 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
   );
 
   if (!webhookResult.ok) {
+    await recordTelegramWebhookHealth({
+      organizationId: organization.id,
+      status: "failed",
+      errorSummary: webhookResult.error,
+      webhookUrlConfigured: true,
+    });
+
     return {
       status: "error",
       message: `Company settings were saved, but Telegram webhook registration failed: ${webhookResult.error}`,
     };
   }
+
+  await recordTelegramWebhookHealth({
+    organizationId: organization.id,
+    status: "success",
+    webhookUrlConfigured: true,
+  });
 
   return {
     status: "success",

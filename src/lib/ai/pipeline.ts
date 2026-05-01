@@ -1,8 +1,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { leads, messages, organizations } from "@/db/schema";
 import { generateGeminiJson } from "@/lib/ai/gemini";
+import { traceStep, type PipelineTraceRun } from "@/lib/ai/pipeline-trace";
 import { buildAgentReplyPrompt } from "@/lib/ai/reply-prompt";
 import { agentReplySchema, type AgentReplyOutput } from "@/lib/ai/reply-output";
 import { retrieveKnowledge } from "@/lib/ai/vector-store";
@@ -69,7 +71,12 @@ export type GenerateAgentReplyInput = {
   leadId: string;
   displayName: string | null;
   queryText: string;
+  traceRun?: PipelineTraceRun | null;
 };
+
+function hashText(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
 
 function mergePillarSummary(
   current: QualificationPillarSummary,
@@ -178,17 +185,30 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     .limit(8);
 
   // TODO: Move anti-spam into a dedicated pre-DB flow if the product should drop troll messages before storage.
-  const spamCheck = await generateGeminiJson({
-    apiKey: input.organization.geminiApiKey,
-    schema: spamCheckSchema,
-    prompt: [
-      "Classify whether this Telegram CRM inbound message should be dropped.",
-      "Drop only obvious spam, abuse, bot noise, or trolling.",
-      "Do not drop normal greetings, short openers, or early discovery messages; those should be answered.",
-      `Message: ${JSON.stringify(input.queryText)}`,
-      'JSON shape: {"shouldDrop": boolean, "reason": string}',
-    ].join("\n"),
-  }).catch((error) => {
+  const spamPrompt = [
+    "Classify whether this Telegram CRM inbound message should be dropped.",
+    "Drop only obvious spam, abuse, bot noise, or trolling.",
+    "Do not drop normal greetings, short openers, or early discovery messages; those should be answered.",
+    `Message: ${JSON.stringify(input.queryText)}`,
+    'JSON shape: {"shouldDrop": boolean, "reason": string}',
+  ].join("\n");
+  const spamCheck = await traceStep(
+    input.traceRun ?? null,
+    "spam_check",
+    {
+      model: "gemini-2.5-flash",
+      metadata: {
+        promptHash: hashText(spamPrompt),
+        messageBatchChars: input.queryText.length,
+      },
+    },
+    () =>
+      generateGeminiJson({
+        apiKey: input.organization.geminiApiKey,
+        schema: spamCheckSchema,
+        prompt: spamPrompt,
+      }),
+  ).catch((error) => {
     console.error("Spam check failed; allowing message", error);
 
     return { shouldDrop: false, reason: "Spam check unavailable." };
@@ -202,26 +222,39 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     };
   }
 
-  const extraction = await generateGeminiJson({
-    apiKey: input.organization.geminiApiKey,
-    schema: leadExtractionSchema,
-    prompt: [
-      "Extract CRM lead fields and update cumulative lead qualification memory from this Telegram conversation.",
-      "Qualification is based on four pillars: intent, budget, timeline, and authority.",
-      "For each pillar, use state identified only when the information is clearly established, negated only when the lead explicitly contradicts prior information, and unknown when it is not present.",
-      "Preserve previously identified or negated pillar information unless the latest message explicitly changes it.",
-      "Do not calculate intentScore or qualificationStatus. The application will derive those deterministically from unlocked pillars.",
-      `Current display name: ${input.displayName ?? "unknown"}`,
-      `Current lead qualification summary: ${JSON.stringify(normalizeQualificationSummary(lead.qualificationSummary))}`,
-      `Latest message batch: ${JSON.stringify(input.queryText)}`,
-      `Recent conversation:\n${recentMessages
-        .slice()
-        .reverse()
-        .map((message) => `${message.sender}: ${message.content}`)
-        .join("\n")}`,
-      'JSON shape: {"name": string | null, "phone": string | null, "qualificationSummary": {"intent": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "budget": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "timeline": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "authority": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "unlockedPillars": number, "lastEvaluationReason": string}}',
-    ].join("\n"),
-  }).catch((error) => {
+  const extractionPrompt = [
+    "Extract CRM lead fields and update cumulative lead qualification memory from this Telegram conversation.",
+    "Qualification is based on four pillars: intent, budget, timeline, and authority.",
+    "For each pillar, use state identified only when the information is clearly established, negated only when the lead explicitly contradicts prior information, and unknown when it is not present.",
+    "Preserve previously identified or negated pillar information unless the latest message explicitly changes it.",
+    "Do not calculate intentScore or qualificationStatus. The application will derive those deterministically from unlocked pillars.",
+    `Current display name: ${input.displayName ?? "unknown"}`,
+    `Current lead qualification summary: ${JSON.stringify(normalizeQualificationSummary(lead.qualificationSummary))}`,
+    `Latest message batch: ${JSON.stringify(input.queryText)}`,
+    `Recent conversation:\n${recentMessages
+      .slice()
+      .reverse()
+      .map((message) => `${message.sender}: ${message.content}`)
+      .join("\n")}`,
+    'JSON shape: {"name": string | null, "phone": string | null, "qualificationSummary": {"intent": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "budget": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "timeline": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "authority": {"state": "unknown" | "identified" | "negated", "value": string | null, "evidence": string | null, "updatedAt": string | null}, "unlockedPillars": number, "lastEvaluationReason": string}}',
+  ].join("\n");
+  const extraction = await traceStep(
+    input.traceRun ?? null,
+    "lead_extraction",
+    {
+      model: "gemini-2.5-flash",
+      metadata: {
+        promptHash: hashText(extractionPrompt),
+        recentMessageCount: recentMessages.length,
+      },
+    },
+    () =>
+      generateGeminiJson({
+        apiKey: input.organization.geminiApiKey,
+        schema: leadExtractionSchema,
+        prompt: extractionPrompt,
+      }),
+  ).catch((error) => {
     console.error("Lead extraction failed; using defaults", error);
 
     return {
@@ -248,33 +281,59 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     .where(eq(leads.id, lead.id))
     .returning();
 
-  const knowledgeChunks = await retrieveKnowledge({
-    organizationId: input.organization.id,
-    query: input.queryText,
-    apiKey: input.organization.geminiApiKey,
-    limit: 5,
-  }).catch((error) => {
+  const knowledgeChunks = await traceStep(
+    input.traceRun ?? null,
+    "knowledge_retrieval",
+    {
+      model: "gemini-embedding-001",
+      metadata: {
+        queryHash: hashText(input.queryText),
+        limit: 5,
+      },
+    },
+    () =>
+      retrieveKnowledge({
+        organizationId: input.organization.id,
+        query: input.queryText,
+        apiKey: input.organization.geminiApiKey,
+        limit: 5,
+      }),
+  ).catch((error) => {
     console.error("Knowledge retrieval failed; continuing without RAG", error);
 
     return [];
   });
 
-  const reply = await generateGeminiJson({
-    apiKey: input.organization.geminiApiKey,
-    schema: agentReplySchema,
-    prompt: buildAgentReplyPrompt({
-      organization: input.organization,
-      lead: {
-        name: updatedLead.name,
-        phone: updatedLead.phone,
-        intentScore: updatedLead.intentScore,
-        qualificationStatus: updatedLead.qualificationStatus,
-        qualificationSummary: normalizeQualificationSummary(updatedLead.qualificationSummary),
+  const replyPrompt = buildAgentReplyPrompt({
+    organization: input.organization,
+    lead: {
+      name: updatedLead.name,
+      phone: updatedLead.phone,
+      intentScore: updatedLead.intentScore,
+      qualificationStatus: updatedLead.qualificationStatus,
+      qualificationSummary: normalizeQualificationSummary(updatedLead.qualificationSummary),
+    },
+    knowledgeChunks,
+    recentMessages: recentMessages.reverse(),
+  });
+  const reply = await traceStep(
+    input.traceRun ?? null,
+    "reply_generation",
+    {
+      model: "gemini-2.5-flash",
+      metadata: {
+        promptHash: hashText(replyPrompt),
+        knowledgeChunkIds: knowledgeChunks.map((chunk) => chunk.id),
+        knowledgeChunkCount: knowledgeChunks.length,
       },
-      knowledgeChunks,
-      recentMessages: recentMessages.reverse(),
-    }),
-  }).catch((error) => {
+    },
+    () =>
+      generateGeminiJson({
+        apiKey: input.organization.geminiApiKey,
+        schema: agentReplySchema,
+        prompt: replyPrompt,
+      }),
+  ).catch((error) => {
     console.error("Reply generation failed; using fallback", error);
 
     return {

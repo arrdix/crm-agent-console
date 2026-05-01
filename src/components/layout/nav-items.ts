@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Bot, Database, MessageSquare, Users } from 'lucide-react'
+import { Activity, Bot, Database, LayoutDashboard, MessageSquare, Users } from 'lucide-react'
 
 export type DashboardNavItem = {
     href: string
@@ -10,6 +10,7 @@ export type DashboardNavItem = {
 }
 
 export const dashboardNavItems: DashboardNavItem[] = [
+    { href: '/dashboard', label: 'Dashboard', description: 'Overview', icon: LayoutDashboard },
     { href: '/leads', label: 'Leads', description: 'CRM Pipeline', icon: Users },
     {
         href: '/inbox',
@@ -20,4 +21,5 @@ export const dashboardNavItems: DashboardNavItem[] = [
     },
     { href: '/agent', label: 'Agent', description: 'AI Settings', icon: Bot },
     { href: '/vault', label: 'Knowledge', description: 'Knowledge Vault', icon: Database },
+    { href: '/traces', label: 'Traces', description: 'Pipeline Observability', icon: Activity },
 ]

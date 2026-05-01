@@ -25,6 +25,10 @@ export const qualificationStatusEnum = pgEnum("qualification_status", [
   "closing",
 ]);
 
+export const pipelineRunStatusEnum = pgEnum("pipeline_run_status", ["running", "success", "failed", "dropped"]);
+export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running", "success", "failed", "skipped"]);
+export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
+
 export const users = pgTable("user", {
   id: text("id")
     .primaryKey()
@@ -190,10 +194,86 @@ export const knowledgeVault = pgTable(
   ],
 );
 
+export const pipelineRuns = pgTable(
+  "pipeline_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    trigger: varchar("trigger", { length: 40 }).notNull(),
+    status: pipelineRunStatusEnum("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+    inputSummary: text("input_summary"),
+    outputSummary: text("output_summary"),
+    errorSummary: text("error_summary"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("pipeline_runs_organization_created_idx").on(table.organizationId, table.createdAt),
+    index("pipeline_runs_lead_created_idx").on(table.leadId, table.createdAt),
+  ],
+);
+
+export const pipelineSteps = pgTable(
+  "pipeline_steps",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => pipelineRuns.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    stepName: varchar("step_name", { length: 80 }).notNull(),
+    status: pipelineStepStatusEnum("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+    model: varchar("model", { length: 120 }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    errorSummary: text("error_summary"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("pipeline_steps_run_id_idx").on(table.runId),
+    index("pipeline_steps_organization_created_idx").on(table.organizationId, table.createdAt),
+    index("pipeline_steps_lead_created_idx").on(table.leadId, table.createdAt),
+  ],
+);
+
+export const integrationHealthEvents = pgTable(
+  "integration_health_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    service: varchar("service", { length: 80 }).notNull(),
+    operation: varchar("operation", { length: 80 }).notNull(),
+    status: integrationHealthStatusEnum("status").notNull(),
+    errorSummary: text("error_summary"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("integration_health_events_org_checked_idx").on(table.organizationId, table.checkedAt),
+    index("integration_health_events_org_service_operation_idx").on(table.organizationId, table.service, table.operation),
+  ],
+);
+
 export const organizationsRelations = relations(organizations, ({ many }) => ({
   leads: many(leads),
   messages: many(messages),
   knowledgeVault: many(knowledgeVault),
+  pipelineRuns: many(pipelineRuns),
+  pipelineSteps: many(pipelineSteps),
+  integrationHealthEvents: many(integrationHealthEvents),
 }));
 
 export const leadsRelations = relations(leads, ({ one, many }) => ({
@@ -202,6 +282,8 @@ export const leadsRelations = relations(leads, ({ one, many }) => ({
     references: [organizations.id],
   }),
   messages: many(messages),
+  pipelineRuns: many(pipelineRuns),
+  pipelineSteps: many(pipelineSteps),
 }));
 
 export const messagesRelations = relations(messages, ({ one }) => ({
@@ -222,6 +304,40 @@ export const knowledgeVaultRelations = relations(knowledgeVault, ({ one }) => ({
   }),
 }));
 
+export const pipelineRunsRelations = relations(pipelineRuns, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [pipelineRuns.organizationId],
+    references: [organizations.id],
+  }),
+  lead: one(leads, {
+    fields: [pipelineRuns.leadId],
+    references: [leads.id],
+  }),
+  steps: many(pipelineSteps),
+}));
+
+export const pipelineStepsRelations = relations(pipelineSteps, ({ one }) => ({
+  run: one(pipelineRuns, {
+    fields: [pipelineSteps.runId],
+    references: [pipelineRuns.id],
+  }),
+  organization: one(organizations, {
+    fields: [pipelineSteps.organizationId],
+    references: [organizations.id],
+  }),
+  lead: one(leads, {
+    fields: [pipelineSteps.leadId],
+    references: [leads.id],
+  }),
+}));
+
+export const integrationHealthEventsRelations = relations(integrationHealthEvents, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [integrationHealthEvents.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
 export const schema = {
   organizations,
   users,
@@ -232,6 +348,12 @@ export const schema = {
   leads,
   messages,
   knowledgeVault,
+  pipelineRuns,
+  pipelineSteps,
+  integrationHealthEvents,
   messageSenderEnum,
   qualificationStatusEnum,
+  pipelineRunStatusEnum,
+  pipelineStepStatusEnum,
+  integrationHealthStatusEnum,
 };

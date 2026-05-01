@@ -1,7 +1,8 @@
 import type { organizations } from "@/db/schema";
 import { messages } from "@/db/schema";
 import { requireDb } from "@/db/require-db";
-import { generateAgentReply } from "@/lib/ai/pipeline";
+import { generateAgentReply, type PipelineResult } from "@/lib/ai/pipeline";
+import { finishPipelineRun, startPipelineRun, traceStep } from "@/lib/ai/pipeline-trace";
 import { buildOfferingDataFromDraft, generateOfferingPdf } from "@/lib/pdf/offering";
 import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
 
@@ -36,33 +37,120 @@ async function flushPendingReply(key: string, pending: PendingReply) {
 
   pendingReplies.delete(key);
 
-  const result = await generateAgentReply({
-    organization: pending.organization,
+  const queryText = pending.messages.join("\n");
+  const traceRun = await startPipelineRun({
+    organizationId: pending.organization.id,
     leadId: pending.leadId,
-    displayName: pending.displayName,
-    queryText: pending.messages.join("\n"),
+    trigger: "telegram_reply",
+    inputSummary: `${pending.messages.length} inbound message(s), ${queryText.length} characters`,
   });
+  let result: PipelineResult;
 
-  if (!result.dropped && result.replyMessages?.length) {
-    for (let index = 0; index < result.replyMessages.length; index += 1) {
-      await sendTelegramMessage(pending.organization.telegramBotToken, pending.chatId, result.replyMessages[index]);
+  try {
+    result = await generateAgentReply({
+      organization: pending.organization,
+      leadId: pending.leadId,
+      displayName: pending.displayName,
+      queryText,
+      traceRun,
+    });
+  } catch (error) {
+    await finishPipelineRun(traceRun, {
+      status: "failed",
+      errorSummary: error instanceof Error ? error.message : "Agent reply failed.",
+    });
 
-      if (index < result.replyMessages.length - 1) {
-        await wait(600);
-      }
+    throw error;
+  }
+
+  if (result.dropped) {
+    await finishPipelineRun(traceRun, {
+      status: "dropped",
+      outputSummary: result.reason ?? "Message dropped by spam check.",
+    });
+
+    return;
+  }
+
+  if (result.replyMessages?.length) {
+    const replyMessages = result.replyMessages;
+
+    try {
+      await traceStep(
+        traceRun,
+        "telegram_send",
+        {
+          metadata: {
+            replyMessageCount: result.replyMessages.length,
+          },
+        },
+        async () => {
+          for (let index = 0; index < replyMessages.length; index += 1) {
+            const sentMessage = await sendTelegramMessage(pending.organization.telegramBotToken, pending.chatId, replyMessages[index]);
+
+            if (!sentMessage) {
+              throw new Error("Telegram sendMessage returned false.");
+            }
+
+            if (index < replyMessages.length - 1) {
+              await wait(600);
+            }
+          }
+        },
+      );
+    } catch (error) {
+      await finishPipelineRun(traceRun, {
+        status: "failed",
+        outputSummary: `Generated ${replyMessages.length} reply message(s), but Telegram send failed.`,
+        errorSummary: error instanceof Error ? error.message : "Telegram send failed.",
+      });
+
+      throw error;
     }
   }
 
-  if (!result.dropped && result.offerAction?.type === "generate_pdf") {
+  if (result.offerAction?.type === "generate_pdf") {
+    const offerAction = result.offerAction;
+
     try {
-      const offeringData = buildOfferingDataFromDraft(result.offerAction.offerData);
-      const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
-      const sent = await sendTelegramDocument(
-        pending.organization.telegramBotToken,
-        pending.chatId,
-        pdfBuffer,
-        filename,
-        "Berikut surat penawaran produknya.",
+      const sent = await traceStep(
+        traceRun,
+        "offer_pdf_generation",
+        {
+          metadata: {
+            offerActionType: offerAction.type,
+            itemCount: offerAction.offerData.items.length,
+          },
+        },
+        async () => {
+          const offeringData = buildOfferingDataFromDraft(offerAction.offerData);
+          const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
+          const sentDocument = await sendTelegramDocument(
+            pending.organization.telegramBotToken,
+            pending.chatId,
+            pdfBuffer,
+            filename,
+            "Berikut surat penawaran produknya.",
+          );
+
+          if (!sentDocument) {
+            throw new Error("Telegram sendDocument returned false.");
+          }
+
+          await requireDb().insert(messages).values({
+            leadId: pending.leadId,
+            organizationId: pending.organization.id,
+            content: `Offering PDF sent: ${filename}`,
+            sender: "ai",
+            metadata: {
+              action: "generate_offering_pdf",
+              filename,
+              offerId: offeringData.meta.offerId,
+            },
+          });
+
+          return true;
+        },
       );
 
       if (!sent) {
@@ -72,20 +160,14 @@ async function flushPendingReply(key: string, pending: PendingReply) {
           "Maaf kak, surat penawarannya belum berhasil terkirim. Saya coba bantu lagi setelah ini.",
         );
 
+        await finishPipelineRun(traceRun, {
+          status: "failed",
+          outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s), but offering PDF was not sent.`,
+          errorSummary: "Telegram sendDocument returned false.",
+        });
+
         return;
       }
-
-      await requireDb().insert(messages).values({
-        leadId: pending.leadId,
-        organizationId: pending.organization.id,
-        content: `Offering PDF sent: ${filename}`,
-        sender: "ai",
-        metadata: {
-          action: "generate_offering_pdf",
-          filename,
-          offerId: offeringData.meta.offerId,
-        },
-      });
     } catch (error) {
       console.error("Offering PDF action failed", error);
 
@@ -94,8 +176,21 @@ async function flushPendingReply(key: string, pending: PendingReply) {
         pending.chatId,
         "Maaf kak, surat penawarannya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
       );
+
+      await finishPipelineRun(traceRun, {
+        status: "failed",
+        outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s), but offering PDF failed.`,
+        errorSummary: error instanceof Error ? error.message : "Offering PDF action failed.",
+      });
+
+      return;
     }
   }
+
+  await finishPipelineRun(traceRun, {
+    status: "success",
+    outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s); offer action ${result.offerAction?.type ?? "none"}.`,
+  });
 }
 
 export function scheduleAgentReply(input: Omit<PendingReply, "timer" | "messages"> & { messageText: string }) {

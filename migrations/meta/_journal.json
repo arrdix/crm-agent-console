@@ -36,6 +36,20 @@
       "when": 1777619191229,
       "tag": "0004_misty_red_wolf",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1777642623130,
+      "tag": "0005_minor_gorgon",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1777642623131,
+      "tag": "0006_integration_health_events",
+      "breakpoints": true
     }
   ]
 }
