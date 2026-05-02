@@ -31,6 +31,35 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Production deploys are owned by GitHub Actions in `.github/workflows/deploy.yml`.
+Every push to `main` runs linting, pulls the Vercel Production environment, runs
+Drizzle migrations, builds a Vercel artifact, and deploys it to Vercel
+Production.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Configure these GitHub repository secrets:
+
+```txt
+VERCEL_TOKEN
+VERCEL_ORG_ID
+VERCEL_PROJECT_ID
+```
+
+Configure these Vercel Production environment variables:
+
+```txt
+APP_BASE_URL
+SUPABASE_SESSION_POOLER_URL
+AUTH_SECRET
+GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET
+GEMINI_API_KEY
+TELEGRAM_BOT_TOKEN
+TELEGRAM_WEBHOOK_SECRET
+```
+
+Use `SUPABASE_SESSION_POOLER_URL` for Supabase deployments. Run
+`npm run db:setup` once against the production database before the first deploy
+if the `vector` extension is not already enabled.
+
+Disable Vercel Git auto-deploys for this project to avoid duplicate deployments
+from Vercel and GitHub Actions.
