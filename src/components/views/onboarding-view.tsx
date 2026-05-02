@@ -29,7 +29,6 @@ type FieldName =
   | "brandVoice"
   | "replyInstructions"
   | "conversationRules"
-  | "geminiApiKey"
   | "telegramBotToken"
   | "telegramWebhookSecret";
 
@@ -66,8 +65,8 @@ const steps: Step[] = [
   },
   {
     title: "Agent credentials",
-    caption: "Provider and Telegram credentials.",
-    fields: ["geminiApiKey", "telegramBotToken", "telegramWebhookSecret"],
+    caption: "Telegram bot credentials.",
+    fields: ["telegramBotToken", "telegramWebhookSecret"],
     icon: Shield,
   },
 ];
@@ -78,7 +77,6 @@ const defaults: Record<FieldName, string> = {
   brandVoice: defaultAgentBrandVoice,
   replyInstructions: defaultAgentReplyInstructions,
   conversationRules: defaultAgentConversationRules,
-  geminiApiKey: "",
   telegramBotToken: "",
   telegramWebhookSecret: "",
 };
@@ -239,17 +237,6 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
             </Field>
           ) : null}
 
-          {step.fields.includes("geminiApiKey") ? (
-            <Field>
-              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Gemini API key</Label>
-              <Input
-                value={values.geminiApiKey}
-                onChange={(event) => updateValue("geminiApiKey", event.target.value)}
-                type="password"
-              />
-            </Field>
-          ) : null}
-
           {step.fields.includes("telegramBotToken") ? (
             <Field>
               <Label className="text-[12px] font-medium text-[var(--text-muted)]">Telegram bot token</Label>
@@ -269,6 +256,10 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
                 onChange={(event) => updateValue("telegramWebhookSecret", event.target.value)}
                 type="password"
               />
+              <p className="text-[12px] leading-5 text-[var(--text-muted)]">
+                Use a random private string for Telegram to send with webhook requests. It should be hard to guess and
+                different from your bot token.
+              </p>
             </Field>
           ) : null}
         </div>

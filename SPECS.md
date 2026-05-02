@@ -26,7 +26,7 @@ The console is designed to:
 1. A user signs in with Google.
 2. Aura checks whether the signed-in user owns a company workspace.
 3. If no workspace exists, the user completes onboarding.
-4. During onboarding, the user enters company name, default reply language, agent behavior, Gemini API key, Telegram bot token, and Telegram webhook secret.
+4. During onboarding, the user enters company name, default reply language, agent behavior, Telegram bot token, and Telegram webhook secret.
 5. Aura saves the workspace and attempts to register the Telegram webhook against the configured public app URL.
 6. When a Telegram prospect sends a text message, Aura receives it through the webhook.
 7. Aura identifies the company from Telegram's webhook secret header.
@@ -68,11 +68,10 @@ The user enters:
 - Brand voice.
 - Reply instructions.
 - Conversation rules.
-- Gemini API key.
 - Telegram bot token.
 - Telegram webhook secret.
 
-Aura saves these settings and attempts to register the Telegram webhook. Webhook registration uses the configured public app base URL and records a Telegram webhook health event as success or failure.
+Aura saves these settings and attempts to register the Telegram webhook. Gemini uses the application-level `GEMINI_API_KEY` environment variable for all companies. Webhook registration uses the configured public app base URL and records a Telegram webhook health event as success or failure.
 
 Status: live data-backed area. Webhook registration depends on valid Telegram credentials and a reachable public app URL.
 
@@ -241,7 +240,7 @@ Aura stores user, company, lead, message, knowledge, trace, and integration heal
 
 Stored user information includes Google-authenticated account and session records.
 
-Stored company information includes company name, owner user, agent behavior settings, default language, Gemini API key, Telegram bot token, and webhook secret.
+Stored company information includes company name, owner user, agent behavior settings, default language, Telegram bot token, and webhook secret. Gemini uses the application-level `GEMINI_API_KEY` environment variable.
 
 Stored lead information includes organization, Telegram user ID, lead name, phone when known, intent score, qualification status, qualification pillar details, and timestamps.
 

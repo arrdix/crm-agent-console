@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { knowledgeVault, organizations } from "@/db/schema";
+import { requireGeminiApiKey } from "@/lib/ai/gemini";
 import { indexKnowledgeText } from "@/lib/ai/vector-store";
 
 const indexTextInputSchema = z.object({
@@ -75,6 +76,6 @@ export async function indexKnowledgeForOrganization(input: z.input<typeof indexT
     organizationId: organization.id,
     sourceName,
     text,
-    apiKey: organization.geminiApiKey,
+    apiKey: requireGeminiApiKey(),
   });
 }

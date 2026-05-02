@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
-import { generateGeminiJson } from "@/lib/ai/gemini";
+import { generateGeminiJson, requireGeminiApiKey } from "@/lib/ai/gemini";
 import { buildAgentReplyPrompt } from "@/lib/ai/reply-prompt";
 import { agentReplySchema, replyMessagesToText } from "@/lib/ai/reply-output";
 import { retrieveKnowledge } from "@/lib/ai/vector-store";
@@ -116,10 +116,11 @@ export async function previewAgentReply(
   try {
     const { organization } = await requireCurrentOrganization();
     let warning: string | undefined;
+    const apiKey = requireGeminiApiKey();
     const knowledgeChunks = await retrieveKnowledge({
       organizationId: organization.id,
       query: parsed.data.testMessage,
-      apiKey: organization.geminiApiKey,
+      apiKey,
       limit: 5,
     }).catch((error) => {
       console.error("Preview knowledge retrieval failed", error);
@@ -128,7 +129,7 @@ export async function previewAgentReply(
     });
 
     const reply = await generateGeminiJson({
-      apiKey: organization.geminiApiKey,
+      apiKey,
       schema: agentReplySchema,
       prompt: buildAgentReplyPrompt({
         organization: {

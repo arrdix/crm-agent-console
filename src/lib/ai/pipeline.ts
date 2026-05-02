@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { leads, messages, organizations } from "@/db/schema";
-import { generateGeminiJson } from "@/lib/ai/gemini";
+import { generateGeminiJson, requireGeminiApiKey } from "@/lib/ai/gemini";
 import { traceStep, type PipelineTraceRun } from "@/lib/ai/pipeline-trace";
 import { buildAgentReplyPrompt } from "@/lib/ai/reply-prompt";
 import { agentReplySchema, type AgentReplyOutput } from "@/lib/ai/reply-output";
@@ -188,6 +188,7 @@ export async function recordIncomingMessage(
 
 export async function generateAgentReply(input: GenerateAgentReplyInput): Promise<PipelineResult> {
   const db = requireDb();
+  const geminiApiKey = requireGeminiApiKey();
 
   const [lead] = await db.select().from(leads).where(eq(leads.id, input.leadId)).limit(1);
 
@@ -225,7 +226,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     },
     () =>
       generateGeminiJson({
-        apiKey: input.organization.geminiApiKey,
+        apiKey: geminiApiKey,
         schema: spamCheckSchema,
         prompt: spamPrompt,
       }),
@@ -271,7 +272,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     },
     () =>
       generateGeminiJson({
-        apiKey: input.organization.geminiApiKey,
+        apiKey: geminiApiKey,
         schema: leadExtractionSchema,
         prompt: extractionPrompt,
       }),
@@ -316,7 +317,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
       retrieveKnowledge({
         organizationId: input.organization.id,
         query: input.queryText,
-        apiKey: input.organization.geminiApiKey,
+        apiKey: geminiApiKey,
         limit: 5,
       }),
   ).catch((error) => {
@@ -350,7 +351,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     },
     () =>
       generateGeminiJson({
-        apiKey: input.organization.geminiApiKey,
+        apiKey: geminiApiKey,
         schema: agentReplySchema,
         prompt: replyPrompt,
       }),

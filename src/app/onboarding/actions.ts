@@ -16,7 +16,6 @@ const onboardingSchema = z.object({
   brandVoice: z.string().trim().min(1, "Brand voice is required."),
   replyInstructions: z.string().trim().min(1, "Reply instructions are required."),
   conversationRules: z.string().trim().min(1, "Conversation rules are required."),
-  geminiApiKey: z.string().trim().min(1, "Gemini API key is required."),
   telegramBotToken: z.string().trim().min(1, "Telegram bot token is required."),
   telegramWebhookSecret: z.string().trim().min(1, "Telegram webhook secret is required."),
 });
@@ -77,7 +76,6 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
     brandVoice: formValue(formData, "brandVoice"),
     replyInstructions: formValue(formData, "replyInstructions"),
     conversationRules: formValue(formData, "conversationRules"),
-    geminiApiKey: formValue(formData, "geminiApiKey"),
     telegramBotToken: formValue(formData, "telegramBotToken"),
     telegramWebhookSecret: formValue(formData, "telegramWebhookSecret"),
   });
@@ -99,7 +97,6 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
       brandVoice: parsed.data.brandVoice,
       replyInstructions: parsed.data.replyInstructions,
       conversationRules: parsed.data.conversationRules,
-      geminiApiKey: parsed.data.geminiApiKey,
       telegramBotToken: parsed.data.telegramBotToken,
       telegramWebhookSecret: parsed.data.telegramWebhookSecret,
     })
@@ -111,7 +108,6 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
         brandVoice: parsed.data.brandVoice,
         replyInstructions: parsed.data.replyInstructions,
         conversationRules: parsed.data.conversationRules,
-        geminiApiKey: parsed.data.geminiApiKey,
         telegramBotToken: parsed.data.telegramBotToken,
         telegramWebhookSecret: parsed.data.telegramWebhookSecret,
       },
