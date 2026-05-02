@@ -55,11 +55,31 @@ GOOGLE_CLIENT_SECRET
 GEMINI_API_KEY
 TELEGRAM_BOT_TOKEN
 TELEGRAM_WEBHOOK_SECRET
+CRON_SECRET
 ```
 
 Use `SUPABASE_SESSION_POOLER_URL` for Supabase deployments. Run
 `npm run db:setup` once against the production database before the first deploy
 if the `vector` extension is not already enabled.
+
+Telegram AI replies are processed by a Postgres-backed queue. Configure Supabase
+Cron to call the worker once per minute after deploying:
+
+```sql
+select cron.schedule(
+  'telegram-reply-worker',
+  '* * * * *',
+  $$
+  select net.http_post(
+    url := 'https://YOUR_APP_BASE_URL/api/jobs/telegram-replies',
+    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+  );
+  $$
+);
+```
+
+Replace `YOUR_APP_BASE_URL` with the production app host and
+`YOUR_CRON_SECRET` with the same value configured in Vercel.
 
 Disable Vercel Git auto-deploys for this project to avoid duplicate deployments
 from Vercel and GitHub Actions.

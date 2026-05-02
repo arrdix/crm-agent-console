@@ -64,6 +64,13 @@
       "when": 1777712323169,
       "tag": "0008_thankful_freak",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1777712400000,
+      "tag": "0009_telegram_reply_jobs",
+      "breakpoints": true
     }
   ]
 }

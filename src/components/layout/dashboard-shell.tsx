@@ -340,13 +340,6 @@ export function DashboardShell({
                             </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
-                            {canSwitchOrganizations ? (
-                                <CompanySwitcher
-                                    action={switchOrganizationAction}
-                                    currentOrganizationId={organization.id}
-                                    organizations={organizationOptions}
-                                />
-                            ) : null}
                             <form
                                 action={toggleAgentOnlineAction}
                                 onSubmit={() => {
@@ -356,6 +349,13 @@ export function DashboardShell({
                             >
                                 <AgentOnlineToggleButton agentOnline={agentOnline} />
                             </form>
+                            {canSwitchOrganizations ? (
+                                <CompanySwitcher
+                                    action={switchOrganizationAction}
+                                    currentOrganizationId={organization.id}
+                                    organizations={organizationOptions}
+                                />
+                            ) : null}
                             <Button
                                 variant="icon"
                                 onClick={actionLog}

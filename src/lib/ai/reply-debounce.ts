@@ -1,24 +1,35 @@
-import type { organizations } from "@/db/schema";
-import { messages } from "@/db/schema";
+import "server-only";
+
+import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { requireDb } from "@/db/require-db";
+import { leads, messages, organizations, telegramReplyJobs } from "@/db/schema";
 import { generateAgentReply, type PipelineResult } from "@/lib/ai/pipeline";
 import { finishPipelineRun, startPipelineRun, traceStep } from "@/lib/ai/pipeline-trace";
 import { buildOfferingDataFromDraft, generateOfferingPdf } from "@/lib/pdf/offering";
 import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
 
 export const AGENT_REPLY_DEBOUNCE_MS = 1 * 60 * 1000;
+export const TELEGRAM_REPLY_JOB_STALE_MS = 15 * 60 * 1000;
 
-type PendingReply = {
-  timer: ReturnType<typeof setTimeout>;
-  organization: typeof organizations.$inferSelect;
+type TelegramReplyJobClaim = {
+  id: string;
+  organizationId: string;
   leadId: string;
   telegramUserId: string;
-  displayName: string | null;
-  chatId: number;
-  messages: string[];
+  chatId: string;
+  version: number;
+  lockedVersion: number;
+  lockedAt: Date;
+  processedUntil: Date | null;
 };
 
-const pendingReplies = new Map<string, PendingReply>();
+type PendingReplyBatch = {
+  organization: typeof organizations.$inferSelect;
+  lead: typeof leads.$inferSelect;
+  messages: string[];
+  queryText: string;
+};
 
 function wait(ms: number) {
   return new Promise((resolve) => {
@@ -26,39 +37,328 @@ function wait(ms: number) {
   });
 }
 
-function pendingReplyKey(organizationId: string, chatId: number, telegramUserId: string) {
-  return `${organizationId}:${chatId}:${telegramUserId}`;
+function summarizeError(error: unknown) {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error.";
+
+  return message.length > 500 ? `${message.slice(0, 499)}…` : message;
 }
 
-async function flushPendingReply(key: string, pending: PendingReply) {
-  if (pendingReplies.get(key) !== pending) {
+async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<PendingReplyBatch | null> {
+  const db = requireDb();
+  const [organization] = await db
+    .select()
+    .from(organizations)
+    .where(eq(organizations.id, job.organizationId))
+    .limit(1);
+
+  if (!organization) {
+    throw new Error("Organization not found for reply job.");
+  }
+
+  const [lead] = await db
+    .select()
+    .from(leads)
+    .where(
+      and(
+        eq(leads.id, job.leadId),
+        eq(leads.organizationId, job.organizationId),
+        eq(leads.telegramUserId, job.telegramUserId),
+      ),
+    )
+    .limit(1);
+
+  if (!lead) {
+    throw new Error("Lead not found for reply job.");
+  }
+
+  const chatCondition = sql`${messages.metadata}->>'chatId' = ${job.chatId}`;
+  let lowerBound = job.processedUntil;
+
+  if (!lowerBound) {
+    const [latestAiMessage] = await db
+      .select({ createdAt: messages.createdAt })
+      .from(messages)
+      .where(and(eq(messages.organizationId, job.organizationId), eq(messages.leadId, job.leadId), eq(messages.sender, "ai")))
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+
+    lowerBound = latestAiMessage?.createdAt ?? null;
+  }
+
+  const conditions = [
+    eq(messages.organizationId, job.organizationId),
+    eq(messages.leadId, job.leadId),
+    eq(messages.sender, "user" as const),
+    chatCondition,
+    lte(messages.createdAt, job.lockedAt),
+  ];
+
+  if (lowerBound) {
+    conditions.push(gt(messages.createdAt, lowerBound));
+  }
+
+  const pendingMessages = await db
+    .select({ content: messages.content })
+    .from(messages)
+    .where(and(...conditions))
+    .orderBy(messages.createdAt);
+
+  if (pendingMessages.length === 0) {
+    return null;
+  }
+
+  const messageTexts = pendingMessages.map((message) => message.content);
+
+  return {
+    organization,
+    lead,
+    messages: messageTexts,
+    queryText: messageTexts.join("\n"),
+  };
+}
+
+async function sendReplyMessages(input: {
+  organization: typeof organizations.$inferSelect;
+  chatId: number;
+  replyMessages: string[];
+}) {
+  for (let index = 0; index < input.replyMessages.length; index += 1) {
+    const sentMessage = await sendTelegramMessage(input.organization.telegramBotToken, input.chatId, input.replyMessages[index]);
+
+    if (!sentMessage) {
+      throw new Error("Telegram sendMessage returned false.");
+    }
+
+    if (index < input.replyMessages.length - 1) {
+      await wait(600);
+    }
+  }
+}
+
+export async function enqueueTelegramReplyJob(input: {
+  organizationId: string;
+  leadId: string;
+  telegramUserId: string;
+  chatId: number;
+}) {
+  const runAfter = new Date(Date.now() + AGENT_REPLY_DEBOUNCE_MS);
+
+  await requireDb()
+    .insert(telegramReplyJobs)
+    .values({
+      organizationId: input.organizationId,
+      leadId: input.leadId,
+      telegramUserId: input.telegramUserId,
+      chatId: input.chatId.toString(),
+      status: "pending",
+      runAfter,
+    })
+    .onConflictDoUpdate({
+      target: [telegramReplyJobs.organizationId, telegramReplyJobs.telegramUserId, telegramReplyJobs.chatId],
+      set: {
+        leadId: input.leadId,
+        runAfter,
+        status: sql`case when ${telegramReplyJobs.status} = 'processing' then ${telegramReplyJobs.status} else 'pending'::telegram_reply_job_status end`,
+        version: sql`${telegramReplyJobs.version} + 1`,
+        lastErrorSummary: null,
+        updatedAt: sql`now()`,
+      },
+    });
+}
+
+export async function markStaleTelegramReplyJobsFailed() {
+  const staleBefore = new Date(Date.now() - TELEGRAM_REPLY_JOB_STALE_MS);
+
+  await requireDb()
+    .update(telegramReplyJobs)
+    .set({
+      status: "failed",
+      lockedAt: null,
+      lockedBy: null,
+      lastErrorSummary: "Reply job exceeded the processing timeout.",
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(telegramReplyJobs.status, "processing"), lte(telegramReplyJobs.lockedAt, staleBefore)));
+}
+
+export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim | null> {
+  const workerId = `next-worker-${process.pid}-${randomUUID()}`;
+  const rows = await requireDb().execute<TelegramReplyJobClaim>(sql`
+    with candidate as (
+      select id
+      from telegram_reply_jobs
+      where status = 'pending'
+        and run_after <= now()
+      order by run_after asc, created_at asc
+      for update skip locked
+      limit 1
+    )
+    update telegram_reply_jobs
+    set
+      status = 'processing',
+      locked_version = version,
+      locked_at = now(),
+      locked_by = ${workerId},
+      attempts = attempts + 1,
+      updated_at = now()
+    from candidate
+    where telegram_reply_jobs.id = candidate.id
+    returning
+      telegram_reply_jobs.id,
+      telegram_reply_jobs.organization_id as "organizationId",
+      telegram_reply_jobs.lead_id as "leadId",
+      telegram_reply_jobs.telegram_user_id as "telegramUserId",
+      telegram_reply_jobs.chat_id as "chatId",
+      telegram_reply_jobs.version,
+      telegram_reply_jobs.locked_version as "lockedVersion",
+      telegram_reply_jobs.locked_at as "lockedAt",
+      telegram_reply_jobs.processed_until as "processedUntil"
+  `);
+
+  return rows[0] ?? null;
+}
+
+async function finishTelegramReplyJob(job: TelegramReplyJobClaim, status: "succeeded" | "failed", errorSummary?: string) {
+  if (status === "succeeded") {
+    await requireDb().execute(sql`
+      update telegram_reply_jobs
+      set
+        status = case
+          when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
+          else 'succeeded'::telegram_reply_job_status
+        end,
+        processed_until = locked_at,
+        locked_at = null,
+        locked_by = null,
+        last_error_summary = null,
+        updated_at = now()
+      where id = ${job.id}
+    `);
+
     return;
   }
 
-  pendingReplies.delete(key);
+  await requireDb().execute(sql`
+    update telegram_reply_jobs
+    set
+      status = case
+        when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
+        else 'failed'::telegram_reply_job_status
+      end,
+      processed_until = case
+        when version > coalesce(locked_version, 0) then locked_at
+        else processed_until
+      end,
+      locked_at = null,
+      locked_by = null,
+      last_error_summary = ${errorSummary ?? "Reply job failed."},
+      updated_at = now()
+    where id = ${job.id}
+  `);
+}
 
-  const queryText = pending.messages.join("\n");
+async function handleOfferingPdf(input: {
+  organization: typeof organizations.$inferSelect;
+  leadId: string;
+  chatId: number;
+  result: PipelineResult;
+  traceRun: Awaited<ReturnType<typeof startPipelineRun>>;
+}) {
+  if (input.result.offerAction?.type !== "generate_pdf") {
+    return;
+  }
+
+  const offerAction = input.result.offerAction;
+
+  try {
+    await traceStep(
+      input.traceRun,
+      "offer_pdf_generation",
+      {
+        metadata: {
+          offerActionType: offerAction.type,
+          itemCount: offerAction.offerData.items.length,
+        },
+      },
+      async () => {
+        const offeringData = buildOfferingDataFromDraft(offerAction.offerData);
+        const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
+        const sentDocument = await sendTelegramDocument(
+          input.organization.telegramBotToken,
+          input.chatId,
+          pdfBuffer,
+          filename,
+          "Berikut surat penawaran produknya.",
+        );
+
+        if (!sentDocument) {
+          throw new Error("Telegram sendDocument returned false.");
+        }
+
+        await requireDb().insert(messages).values({
+          leadId: input.leadId,
+          organizationId: input.organization.id,
+          content: `Offering PDF sent: ${filename}`,
+          sender: "ai",
+          metadata: {
+            action: "generate_offering_pdf",
+            filename,
+            offerId: offeringData.meta.offerId,
+          },
+        });
+      },
+    );
+  } catch (error) {
+    console.error("Offering PDF action failed", error);
+
+    await sendTelegramMessage(
+      input.organization.telegramBotToken,
+      input.chatId,
+      "Maaf kak, surat penawarannya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
+    );
+
+    await finishPipelineRun(input.traceRun, {
+      status: "failed",
+      outputSummary: `Generated ${input.result.replyMessages?.length ?? 0} reply message(s), but offering PDF failed.`,
+      errorSummary: summarizeError(error),
+    });
+
+    throw error;
+  }
+}
+
+export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
+  const batch = await loadPendingReplyBatch(job);
+
+  if (!batch) {
+    await finishTelegramReplyJob(job, "succeeded");
+
+    return { processed: false, reason: "No unanswered user messages." };
+  }
+
+  const chatId = Number(job.chatId);
   const traceRun = await startPipelineRun({
-    organizationId: pending.organization.id,
-    leadId: pending.leadId,
+    organizationId: batch.organization.id,
+    leadId: batch.lead.id,
     trigger: "telegram_reply",
-    inputSummary: `${pending.messages.length} inbound message(s), ${queryText.length} characters`,
+    inputSummary: `${batch.messages.length} inbound message(s), ${batch.queryText.length} characters`,
   });
   let result: PipelineResult;
 
   try {
     result = await generateAgentReply({
-      organization: pending.organization,
-      leadId: pending.leadId,
-      displayName: pending.displayName,
-      queryText,
+      organization: batch.organization,
+      leadId: batch.lead.id,
+      displayName: batch.lead.name,
+      queryText: batch.queryText,
       traceRun,
     });
   } catch (error) {
     await finishPipelineRun(traceRun, {
       status: "failed",
-      errorSummary: error instanceof Error ? error.message : "Agent reply failed.",
+      errorSummary: summarizeError(error),
     });
+    await finishTelegramReplyJob(job, "failed", summarizeError(error));
 
     throw error;
   }
@@ -68,8 +368,9 @@ async function flushPendingReply(key: string, pending: PendingReply) {
       status: "dropped",
       outputSummary: result.reason ?? "Message dropped by spam check.",
     });
+    await finishTelegramReplyJob(job, "succeeded");
 
-    return;
+    return { processed: true, status: "dropped" };
   }
 
   if (result.replyMessages?.length) {
@@ -81,139 +382,59 @@ async function flushPendingReply(key: string, pending: PendingReply) {
         "telegram_send",
         {
           metadata: {
-            replyMessageCount: result.replyMessages.length,
+            replyMessageCount: replyMessages.length,
           },
         },
-        async () => {
-          for (let index = 0; index < replyMessages.length; index += 1) {
-            const sentMessage = await sendTelegramMessage(pending.organization.telegramBotToken, pending.chatId, replyMessages[index]);
-
-            if (!sentMessage) {
-              throw new Error("Telegram sendMessage returned false.");
-            }
-
-            if (index < replyMessages.length - 1) {
-              await wait(600);
-            }
-          }
-        },
+        () =>
+          sendReplyMessages({
+            organization: batch.organization,
+            chatId,
+            replyMessages,
+          }),
       );
     } catch (error) {
       await finishPipelineRun(traceRun, {
         status: "failed",
         outputSummary: `Generated ${replyMessages.length} reply message(s), but Telegram send failed.`,
-        errorSummary: error instanceof Error ? error.message : "Telegram send failed.",
+        errorSummary: summarizeError(error),
       });
+      await finishTelegramReplyJob(job, "failed", summarizeError(error));
 
       throw error;
     }
   }
 
-  if (result.offerAction?.type === "generate_pdf") {
-    const offerAction = result.offerAction;
+  try {
+    await handleOfferingPdf({
+      organization: batch.organization,
+      leadId: batch.lead.id,
+      chatId,
+      result,
+      traceRun,
+    });
+  } catch (error) {
+    await finishTelegramReplyJob(job, "failed", summarizeError(error));
 
-    try {
-      const sent = await traceStep(
-        traceRun,
-        "offer_pdf_generation",
-        {
-          metadata: {
-            offerActionType: offerAction.type,
-            itemCount: offerAction.offerData.items.length,
-          },
-        },
-        async () => {
-          const offeringData = buildOfferingDataFromDraft(offerAction.offerData);
-          const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
-          const sentDocument = await sendTelegramDocument(
-            pending.organization.telegramBotToken,
-            pending.chatId,
-            pdfBuffer,
-            filename,
-            "Berikut surat penawaran produknya.",
-          );
-
-          if (!sentDocument) {
-            throw new Error("Telegram sendDocument returned false.");
-          }
-
-          await requireDb().insert(messages).values({
-            leadId: pending.leadId,
-            organizationId: pending.organization.id,
-            content: `Offering PDF sent: ${filename}`,
-            sender: "ai",
-            metadata: {
-              action: "generate_offering_pdf",
-              filename,
-              offerId: offeringData.meta.offerId,
-            },
-          });
-
-          return true;
-        },
-      );
-
-      if (!sent) {
-        await sendTelegramMessage(
-          pending.organization.telegramBotToken,
-          pending.chatId,
-          "Maaf kak, surat penawarannya belum berhasil terkirim. Saya coba bantu lagi setelah ini.",
-        );
-
-        await finishPipelineRun(traceRun, {
-          status: "failed",
-          outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s), but offering PDF was not sent.`,
-          errorSummary: "Telegram sendDocument returned false.",
-        });
-
-        return;
-      }
-    } catch (error) {
-      console.error("Offering PDF action failed", error);
-
-      await sendTelegramMessage(
-        pending.organization.telegramBotToken,
-        pending.chatId,
-        "Maaf kak, surat penawarannya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
-      );
-
-      await finishPipelineRun(traceRun, {
-        status: "failed",
-        outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s), but offering PDF failed.`,
-        errorSummary: error instanceof Error ? error.message : "Offering PDF action failed.",
-      });
-
-      return;
-    }
+    throw error;
   }
 
   await finishPipelineRun(traceRun, {
     status: "success",
     outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s); offer action ${result.offerAction?.type ?? "none"}.`,
   });
+  await finishTelegramReplyJob(job, "succeeded");
+
+  return { processed: true, status: "success" };
 }
 
-export function scheduleAgentReply(input: Omit<PendingReply, "timer" | "messages"> & { messageText: string }) {
-  const key = pendingReplyKey(input.organization.id, input.chatId, input.telegramUserId);
-  const existing = pendingReplies.get(key);
+export async function processNextDueTelegramReplyJob() {
+  await markStaleTelegramReplyJobsFailed();
 
-  if (existing) {
-    clearTimeout(existing.timer);
+  const job = await claimDueTelegramReplyJob();
+
+  if (!job) {
+    return { processed: false, reason: "No due jobs." };
   }
 
-  const pending: PendingReply = {
-    organization: input.organization,
-    leadId: input.leadId,
-    telegramUserId: input.telegramUserId,
-    displayName: input.displayName,
-    chatId: input.chatId,
-    messages: [...(existing?.messages ?? []), input.messageText],
-    timer: setTimeout(() => {
-      flushPendingReply(key, pending).catch((error) => {
-        console.error("Delayed agent reply failed", error);
-      });
-    }, AGENT_REPLY_DEBOUNCE_MS),
-  };
-
-  pendingReplies.set(key, pending);
+  return processTelegramReplyJob(job);
 }

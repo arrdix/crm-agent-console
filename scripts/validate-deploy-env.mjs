@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { getDatabaseUrl, getEnvFileSummaries, loadLocalEnv } from "./env.mjs";
 
 const databaseUrlKeys = ["SUPABASE_SESSION_POOLER_URL", "SUPABASE_TRANSACTION_POOLER_URL", "DATABASE_URL"];
+const requiredRuntimeKeys = ["CRON_SECRET"];
 
 function getDatabaseUrlStatus() {
   return databaseUrlKeys.map((key) => {
@@ -19,6 +20,7 @@ loadLocalEnv();
 
 const databaseUrl = getDatabaseUrl();
 const envFileSummaries = getEnvFileSummaries();
+const missingRuntimeKeys = requiredRuntimeKeys.filter((key) => !process.env[key]?.trim());
 
 if (!databaseUrl) {
   if (envFileSummaries.length) {
@@ -40,8 +42,19 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
+if (missingRuntimeKeys.length) {
+  console.error(
+    [
+      `Missing runtime environment variables: ${missingRuntimeKeys.join(", ")}`,
+      "::error title=Missing cron worker secret::Set CRON_SECRET in the Vercel Production environment.",
+      "Supabase Cron uses this secret to call the Telegram reply worker endpoint.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
 if (process.env.GITHUB_ENV) {
   appendFileSync(process.env.GITHUB_ENV, `DATABASE_URL<<DEPLOY_DATABASE_URL\n${databaseUrl}\nDEPLOY_DATABASE_URL\n`);
 }
 
-console.log("Database URL is configured for migrations.");
+console.log("Database URL and cron worker secret are configured for deployment.");

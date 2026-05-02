@@ -32,7 +32,7 @@ The console is designed to:
 7. Aura identifies the company from Telegram's webhook secret header.
 8. Aura creates or updates the lead tied to that Telegram user.
 9. Aura stores the incoming message.
-10. Aura waits one minute so multiple messages from the same prospect can be processed as one reply batch.
+10. Aura stores a Postgres reply job due one minute later so multiple messages from the same prospect can be processed as one reply batch.
 11. The AI pipeline checks for spam, updates lead qualification, searches the Knowledge Vault, generates one or two reply messages, sends replies through Telegram, optionally generates and sends an offering PDF, and records a pipeline trace.
 12. Internal users review dashboard analytics, leads, inbox conversations, agent settings, knowledge files, and traces from the web console.
 
@@ -222,9 +222,9 @@ Status: live capability, dependent on correct environment and Telegram credentia
 4. Aura ignores unsupported, empty, non-text, or incomplete updates.
 5. Aura creates or updates the lead tied to the Telegram user.
 6. Aura stores the user's message with Telegram message and chat metadata.
-7. Aura schedules an AI reply for one minute later.
-8. If more messages from the same Telegram user and chat arrive before the timer fires, Aura combines them into the same reply batch.
-9. Aura starts a pipeline trace.
+7. Aura upserts a durable Postgres reply job due one minute later.
+8. If more messages from the same Telegram user and chat arrive before the job is due, Aura updates the same job and pushes the due time forward.
+9. Supabase Cron calls Aura's secured reply worker, which claims due jobs and starts a pipeline trace.
 10. Gemini checks whether the batch should be dropped as spam or abusive noise.
 11. Gemini extracts lead information and updates the qualification pillars.
 12. Aura derives the intent score and qualification status from identified pillars.
@@ -297,5 +297,5 @@ Demo or placeholder-oriented areas:
 - Team roles, permissions, and staff analytics are mocked.
 - Integration cards and automation rules are mocked, except for Telegram webhook registration health.
 - Only Telegram text messages are processed by the webhook.
-- The delayed AI reply scheduler is in-process, so production reliability depends on the deployment runtime staying alive long enough for scheduled replies.
+- Telegram AI replies depend on Supabase Cron calling the secured reply worker once per minute.
 - App base URL configuration is currently centralized in app configuration and must point to a public URL for Telegram webhook registration to work.

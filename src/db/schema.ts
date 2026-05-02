@@ -29,6 +29,12 @@ export const pipelineRunStatusEnum = pgEnum("pipeline_run_status", ["running", "
 export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running", "success", "failed", "skipped"]);
 export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "superadmin"]);
+export const telegramReplyJobStatusEnum = pgEnum("telegram_reply_job_status", [
+  "pending",
+  "processing",
+  "succeeded",
+  "failed",
+]);
 
 export const users = pgTable("user", {
   id: text("id")
@@ -270,6 +276,41 @@ export const integrationHealthEvents = pgTable(
   ],
 );
 
+export const telegramReplyJobs = pgTable(
+  "telegram_reply_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    telegramUserId: varchar("telegram_user_id", { length: 64 }).notNull(),
+    chatId: varchar("chat_id", { length: 64 }).notNull(),
+    status: telegramReplyJobStatusEnum("status").notNull().default("pending"),
+    runAfter: timestamp("run_after", { withTimezone: true }).notNull(),
+    version: integer("version").notNull().default(1),
+    lockedVersion: integer("locked_version"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    lockedBy: varchar("locked_by", { length: 120 }),
+    processedUntil: timestamp("processed_until", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    lastErrorSummary: text("last_error_summary"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("telegram_reply_jobs_unique_conversation_idx").on(
+      table.organizationId,
+      table.telegramUserId,
+      table.chatId,
+    ),
+    index("telegram_reply_jobs_due_idx").on(table.status, table.runAfter),
+    index("telegram_reply_jobs_lead_idx").on(table.leadId),
+  ],
+);
+
 export const organizationsRelations = relations(organizations, ({ many }) => ({
   leads: many(leads),
   messages: many(messages),
@@ -277,6 +318,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   pipelineRuns: many(pipelineRuns),
   pipelineSteps: many(pipelineSteps),
   integrationHealthEvents: many(integrationHealthEvents),
+  telegramReplyJobs: many(telegramReplyJobs),
 }));
 
 export const leadsRelations = relations(leads, ({ one, many }) => ({
@@ -287,6 +329,7 @@ export const leadsRelations = relations(leads, ({ one, many }) => ({
   messages: many(messages),
   pipelineRuns: many(pipelineRuns),
   pipelineSteps: many(pipelineSteps),
+  telegramReplyJobs: many(telegramReplyJobs),
 }));
 
 export const messagesRelations = relations(messages, ({ one }) => ({
@@ -341,6 +384,17 @@ export const integrationHealthEventsRelations = relations(integrationHealthEvent
   }),
 }));
 
+export const telegramReplyJobsRelations = relations(telegramReplyJobs, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [telegramReplyJobs.organizationId],
+    references: [organizations.id],
+  }),
+  lead: one(leads, {
+    fields: [telegramReplyJobs.leadId],
+    references: [leads.id],
+  }),
+}));
+
 export const schema = {
   organizations,
   users,
@@ -354,9 +408,11 @@ export const schema = {
   pipelineRuns,
   pipelineSteps,
   integrationHealthEvents,
+  telegramReplyJobs,
   messageSenderEnum,
   qualificationStatusEnum,
   pipelineRunStatusEnum,
   pipelineStepStatusEnum,
   integrationHealthStatusEnum,
+  telegramReplyJobStatusEnum,
 };

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { recordIncomingMessage } from "@/lib/ai/pipeline";
-import { scheduleAgentReply } from "@/lib/ai/reply-debounce";
+import { enqueueTelegramReplyJob } from "@/lib/ai/reply-debounce";
 
 export const runtime = "nodejs";
 
@@ -104,13 +104,11 @@ export async function POST(request: NextRequest) {
       chatId,
     });
 
-    scheduleAgentReply({
-      organization,
+    await enqueueTelegramReplyJob({
+      organizationId: organization.id,
       leadId: recorded.leadId,
       telegramUserId,
-      displayName,
       chatId,
-      messageText: text,
     });
 
     return Response.json({ ok: true, queued: true });
