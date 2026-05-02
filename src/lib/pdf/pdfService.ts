@@ -1,9 +1,67 @@
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
+import chromium from "@sparticuz/chromium";
 import React from "react";
-import puppeteer from "puppeteer";
+import puppeteer, { type LaunchOptions } from "puppeteer-core";
 import { OfferingTemplate, type OfferingData } from "@/lib/pdf/OfferingTemplate";
 
 const require = createRequire(import.meta.url);
+const localChromeExecutables = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium-browser",
+  "/usr/bin/chromium",
+];
+
+function isServerlessRuntime() {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_EXECUTION_ENV ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME,
+  );
+}
+
+function localChromeExecutablePath() {
+  return localChromeExecutables.find((path) => existsSync(path));
+}
+
+async function browserLaunchOptions(): Promise<LaunchOptions> {
+  const configuredExecutablePath = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
+
+  if (configuredExecutablePath) {
+    return {
+      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+      executablePath: configuredExecutablePath,
+      headless: true,
+    };
+  }
+
+  if (isServerlessRuntime()) {
+    chromium.setGraphicsMode = false;
+
+    return {
+      args: puppeteer.defaultArgs({ args: chromium.args, headless: "shell" }),
+      executablePath: await chromium.executablePath(),
+      headless: "shell",
+    };
+  }
+
+  const executablePath = localChromeExecutablePath();
+
+  if (!executablePath) {
+    throw new Error(
+      "Could not find a local Chrome executable for PDF generation. Set PUPPETEER_EXECUTABLE_PATH to a Chrome or Chromium binary.",
+    );
+  }
+
+  return {
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+    executablePath,
+    headless: true,
+  };
+}
 
 export async function generatePdfBuffer(data: OfferingData): Promise<Buffer> {
   const { renderToStaticMarkup } = require("react-dom/server") as typeof import("react-dom/server");
@@ -11,10 +69,7 @@ export async function generatePdfBuffer(data: OfferingData): Promise<Buffer> {
     React.createElement(OfferingTemplate, { data }),
   )}`;
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-  });
+  const browser = await puppeteer.launch(await browserLaunchOptions());
 
   try {
     const page = await browser.newPage();
