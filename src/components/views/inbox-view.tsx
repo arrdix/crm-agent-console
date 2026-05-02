@@ -17,10 +17,13 @@ import {
     UserRound,
 } from 'lucide-react'
 import { useState } from 'react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
 import type {
     QualificationPillar,
     QualificationPillarState,
@@ -225,12 +228,11 @@ export function InboxView({ conversations }: InboxViewProps) {
                                 )}
                             >
                                 {isClient ? (
-                                    <span
-                                        aria-label={chat.name}
-                                        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[10px] font-semibold text-[var(--accent)]"
-                                    >
-                                        {clientInitials}
-                                    </span>
+                                    <Avatar className="mt-0.5 size-7" aria-label={chat.name}>
+                                        <AvatarFallback className="text-[10px] font-semibold">
+                                            {clientInitials}
+                                        </AvatarFallback>
+                                    </Avatar>
                                 ) : null}
                                 <div
                                     className={cn(
@@ -271,8 +273,8 @@ export function InboxView({ conversations }: InboxViewProps) {
                         />
                         <div className="flex flex-1 items-center gap-2">
                             <Lock className="size-3.5 text-[var(--text-subtle)]" />
-                            <input
-                                className="flex-1 bg-transparent text-xs text-[var(--text-muted)] outline-none placeholder:text-[var(--text-subtle)]"
+                            <Input
+                                className="h-auto flex-1 border-0 bg-transparent p-0 text-xs text-[var(--text-muted)] focus-visible:ring-0"
                                 placeholder="Manual replies are not enabled yet."
                                 disabled
                             />
@@ -337,6 +339,32 @@ export function InboxView({ conversations }: InboxViewProps) {
                     </div>
                 </Card>
                 <Card className="mt-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <p className="text-[12px] text-[var(--text-muted)]">Qualification</p>
+                            <p className="mt-1 text-2xl font-semibold text-[var(--text)]">
+                                {qualificationScore}
+                                <span className="text-xs font-medium text-[var(--text-subtle)]">
+                                    /100
+                                </span>
+                            </p>
+                        </div>
+                        <Badge tone={chat.qualificationStatus.tone}>
+                            {chat.qualificationStatus.label}
+                        </Badge>
+                    </div>
+                    <Progress value={qualificationScore} className="mt-3 bg-[var(--surface-raised)]" />
+                    <div className="mt-3 flex items-center justify-between text-[12px]">
+                        <span className="text-[var(--text-muted)]">Unlocked pillars</span>
+                        <span className="font-medium text-[var(--text)]">
+                            {chat.qualificationSummary.unlockedPillars} of 4
+                        </span>
+                    </div>
+                    <p className="mt-3 break-words text-[12px] leading-5 text-[var(--text-muted)]">
+                        {chat.qualificationSummary.lastEvaluationReason}
+                    </p>
+                </Card>
+                <Card className="mt-3 p-4">
                     <div className="flex items-center justify-between gap-2">
                         <p className="text-[12px] text-[var(--text-muted)]">
                             Qualification Summary
@@ -378,37 +406,6 @@ export function InboxView({ conversations }: InboxViewProps) {
                             )
                         })}
                     </div>
-                </Card>
-                <Card className="mt-3 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                        <div>
-                            <p className="text-[12px] text-[var(--text-muted)]">Qualification</p>
-                            <p className="mt-1 text-2xl font-semibold text-[var(--text)]">
-                                {qualificationScore}
-                                <span className="text-xs font-medium text-[var(--text-subtle)]">
-                                    /100
-                                </span>
-                            </p>
-                        </div>
-                        <Badge tone={chat.qualificationStatus.tone}>
-                            {chat.qualificationStatus.label}
-                        </Badge>
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]">
-                        <div
-                            className="h-full rounded-full bg-[var(--accent)]"
-                            style={{ width: `${qualificationScore}%` }}
-                        />
-                    </div>
-                    <div className="mt-3 flex items-center justify-between text-[12px]">
-                        <span className="text-[var(--text-muted)]">Unlocked pillars</span>
-                        <span className="font-medium text-[var(--text)]">
-                            {chat.qualificationSummary.unlockedPillars} of 4
-                        </span>
-                    </div>
-                    <p className="mt-3 break-words text-[12px] leading-5 text-[var(--text-muted)]">
-                        {chat.qualificationSummary.lastEvaluationReason}
-                    </p>
                 </Card>
             </aside>
         </div>

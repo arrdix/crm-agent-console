@@ -2,13 +2,33 @@
 
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bell, Building2, ChevronDown, Cpu, LoaderCircle, LogOut, Search } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+    Bell,
+    Building2,
+    Check,
+    ChevronsUpDown,
+    Cpu,
+    LoaderCircle,
+    LogOut,
+    Search,
+} from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useFormStatus } from 'react-dom'
 import { ThemeProvider } from '@/components/theme/theme-provider'
-import { ThemeToggle } from '@/components/theme/theme-toggle'
+import { ThemeSettingsPopover } from '@/components/theme/theme-settings-popover'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+} from '@/components/ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PulseDot } from '@/components/ui/pulse-dot'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { actionLog, cn } from '@/lib/utils'
 import { dashboardNavItems } from './nav-items'
 
@@ -101,36 +121,89 @@ function CompanySwitcher({
     currentOrganizationId: string
     organizations: Array<{ id: string; name: string }>
 }) {
+    const [open, setOpen] = useState(false)
+    const inputRef = useRef<HTMLInputElement>(null)
+    const formRef = useRef<HTMLFormElement>(null)
+    const currentOrganization =
+        organizations.find((option) => option.id === currentOrganizationId) ?? organizations[0]
+
+    function selectOrganization(organizationId: string) {
+        setOpen(false)
+
+        if (organizationId === currentOrganizationId || !inputRef.current) {
+            return
+        }
+
+        inputRef.current.value = organizationId
+        formRef.current?.requestSubmit()
+    }
+
     return (
         <form
+            ref={formRef}
             action={action}
             onSubmit={actionLog}
             className="relative flex items-center"
         >
-            <Building2
-                className="pointer-events-none absolute left-2.5 size-3.5 text-[var(--text-muted)]"
-                aria-hidden="true"
-            />
-            <select
+            <input
+                ref={inputRef}
+                type="hidden"
                 name="organizationId"
                 defaultValue={currentOrganizationId}
-                onChange={(event) => {
-                    actionLog()
-                    event.currentTarget.form?.requestSubmit()
-                }}
-                aria-label="Switch company"
-                className="h-8 max-w-[150px] appearance-none truncate rounded-md border border-[var(--border)] bg-[var(--surface-raised)] py-1 pl-8 pr-7 text-[12px] font-medium text-[var(--text)] outline-none transition hover:border-[var(--accent-border)] focus:border-[var(--accent-border)] focus:ring-2 focus:ring-[var(--accent-soft)] sm:max-w-[190px] xl:max-w-[220px] 2xl:max-w-[280px]"
-            >
-                {organizations.map((option) => (
-                    <option key={option.id} value={option.id}>
-                        {option.name}
-                    </option>
-                ))}
-            </select>
-            <ChevronDown
-                className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--text-muted)]"
-                aria-hidden="true"
             />
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={open}
+                        aria-label="Switch company"
+                        className="h-8 max-w-[150px] justify-between bg-[var(--surface-raised)] px-2 text-[12px] text-[var(--text)] hover:border-[var(--accent-border)] hover:bg-[var(--surface-hover)] sm:max-w-[190px] xl:max-w-[220px] 2xl:max-w-[280px]"
+                    >
+                        <Building2
+                            className="size-3.5 shrink-0 text-[var(--text-muted)]"
+                            aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-left">
+                            {currentOrganization?.name ?? 'Select company'}
+                        </span>
+                        <ChevronsUpDown
+                            className="size-3.5 shrink-0 text-[var(--text-muted)]"
+                            aria-hidden="true"
+                        />
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[min(18rem,calc(100vw-1rem))] p-0">
+                    <Command defaultValue={currentOrganizationId}>
+                        <CommandInput placeholder="Search company..." />
+                        <CommandList>
+                            <CommandEmpty>No company found.</CommandEmpty>
+                            <CommandGroup>
+                                {organizations.map((option) => (
+                                    <CommandItem
+                                        key={option.id}
+                                        value={option.id}
+                                        keywords={[option.name]}
+                                        onSelect={selectOrganization}
+                                    >
+                                        <Check
+                                            className={cn(
+                                                'text-[var(--accent)]',
+                                                option.id === currentOrganizationId
+                                                    ? 'opacity-100'
+                                                    : 'opacity-0',
+                                            )}
+                                            aria-hidden="true"
+                                        />
+                                        <span className="truncate">{option.name}</span>
+                                    </CommandItem>
+                                ))}
+                            </CommandGroup>
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
         </form>
     )
 }
@@ -173,6 +246,7 @@ export function DashboardShell({
 
     return (
         <ThemeProvider>
+            <TooltipProvider>
             <div className="relative flex h-screen overflow-hidden bg-[var(--app-bg)] text-[var(--text)]">
                 <aside
                     onMouseEnter={() => {
@@ -282,13 +356,10 @@ export function DashboardShell({
                     </nav>
 
                     <div className="flex items-center gap-2 border-t border-[var(--border)] px-3 py-3 2xl:px-4">
-                        <Button
-                            variant="soft"
-                            onClick={actionLog}
-                            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] font-bold text-[color:var(--accent)]"
-                            aria-label="Open profile"
-                        >
-                            {initials}
+                        <Button asChild variant="ghost" className="size-7 rounded-full p-0" aria-label="Open profile">
+                            <Avatar className="size-7">
+                                <AvatarFallback className="text-[11px]">{initials}</AvatarFallback>
+                            </Avatar>
                         </Button>
                         <div
                             className={cn(
@@ -303,29 +374,27 @@ export function DashboardShell({
                                 {organization.name}
                             </div>
                         </div>
-                        <form
-                            action={action}
-                            onSubmit={actionLog}
-                            className={cn(
-                                'group/signout relative shrink-0 opacity-0 transition-opacity duration-150',
-                                sidebarExpanded && 'opacity-100',
-                            )}
-                        >
-                            <Button
-                                type="submit"
-                                variant="ghost"
-                                icon={<LogOut className="size-4" />}
-                                className="size-9 rounded-md bg-[var(--error-soft)] p-0 text-[var(--error)] hover:bg-[var(--error-soft)]"
-                                aria-label="Sign out"
-                                title="Sign out"
-                            />
-                            <span
-                                className="pointer-events-none absolute bottom-[calc(100%+8px)] right-0 z-30 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[11px] font-medium text-[var(--text)] opacity-0 shadow-[0_10px_24px_rgba(0,0,0,0.2)] transition-opacity duration-75 group-hover/signout:opacity-100 group-focus-within/signout:opacity-100"
-                                role="tooltip"
-                            >
-                                Sign out
-                            </span>
-                        </form>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <form
+                                    action={action}
+                                    onSubmit={actionLog}
+                                    className={cn(
+                                        'shrink-0 opacity-0 transition-opacity duration-150',
+                                        sidebarExpanded && 'opacity-100',
+                                    )}
+                                >
+                                    <Button
+                                        type="submit"
+                                        variant="ghost"
+                                        icon={<LogOut className="size-4" />}
+                                        className="size-9 rounded-md bg-[var(--error-soft)] p-0 text-[var(--error)] hover:bg-[var(--error-soft)]"
+                                        aria-label="Sign out"
+                                    />
+                                </form>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">Sign out</TooltipContent>
+                        </Tooltip>
                     </div>
                 </aside>
 
@@ -336,7 +405,7 @@ export function DashboardShell({
                                 {active.label}
                             </h1>
                             <p className="truncate text-[12px] text-[var(--text-muted)]">
-                                {organization.name} · Telegram AI Agent
+                                {organization.name}
                             </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
@@ -370,12 +439,13 @@ export function DashboardShell({
                                 className="size-auto p-1.5"
                                 aria-label="Search"
                             />
-                            <ThemeToggle />
+                            <ThemeSettingsPopover />
                         </div>
                     </header>
                     <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
                 </div>
             </div>
+            </TooltipProvider>
         </ThemeProvider>
     )
 }

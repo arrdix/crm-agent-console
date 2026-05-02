@@ -215,11 +215,11 @@ export function TracesView({ runs }: TracesViewProps) {
                 <div className="flex min-w-0 items-center gap-2">
                   <StatusIcon status={step.status} />
                   <p className="truncate text-xs font-semibold text-[var(--text)]">{formatLabel(step.stepName)}</p>
-                  <Badge tone={statusTone(step.status)}>{formatLabel(step.status)}</Badge>
                 </div>
                 <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
                   {step.model ? <span>{step.model}</span> : null}
                   <span>{formatDuration(step.durationMs)}</span>
+                  <Badge tone={statusTone(step.status)}>{formatLabel(step.status)}</Badge>
                 </div>
               </div>
               {step.errorSummary ? (

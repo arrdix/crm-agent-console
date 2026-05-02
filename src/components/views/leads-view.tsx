@@ -2,7 +2,12 @@
 
 import { Download, FileText, Filter, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { Progress } from '@/components/ui/progress'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { LeadListItem, LeadListResult } from '@/lib/leads'
 import type { Tone } from '@/lib/mock-data'
 import { actionLog, cn } from '@/lib/utils'
@@ -111,20 +116,15 @@ function LeadCard({
             className={cn(
                 'grid min-h-[170px] w-full grid-rows-[auto_1fr_auto] rounded-lg border bg-[var(--surface)] p-5 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]',
                 selected
-                    ? 'border-[rgba(102,232,203,0.45)] shadow-[0_0_0_1px_rgba(102,232,203,0.18)]'
+                    ? 'border-[var(--accent-border)] shadow-[0_0_0_1px_var(--accent-border)]'
                     : 'border-[var(--border)]',
             )}
         >
             <div className="flex items-start justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
-                    <span
-                        className={cn(
-                            'flex size-11 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
-                            toneSoftClass[lead.tone],
-                        )}
-                    >
-                        {initials}
-                    </span>
+                    <Avatar className="size-11">
+                        <AvatarFallback className={toneSoftClass[lead.tone]}>{initials}</AvatarFallback>
+                    </Avatar>
                     <span className="min-w-0">
                         <span className="block truncate text-xs font-bold leading-tight text-[var(--text)]">
                             {lead.name}
@@ -147,23 +147,11 @@ function LeadCard({
             </div>
 
             <div className="mt-5 flex items-center">
-                <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--border)]">
-                    <span
-                        className={cn('block h-full rounded-full', toneProgressClass[lead.tone])}
-                        style={{ width: `${score}%` }}
-                    />
-                </span>
+                <Progress value={score} className="h-1" indicatorClassName={toneProgressClass[lead.tone]} />
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
-                <span
-                    className={cn(
-                        'rounded px-2.5 py-1 text-xs font-bold',
-                        toneSoftClass[lead.tone],
-                    )}
-                >
-                    {lead.stage}
-                </span>
+                <Badge tone={lead.tone} className="px-2.5 py-1 text-xs font-bold">{lead.stage}</Badge>
                 <span className="min-w-0 truncate text-right text-xs font-semibold text-[var(--text-subtle)]">
                     {lead.date}
                 </span>
@@ -192,14 +180,15 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
         <aside className="min-h-0 overflow-auto border-l border-[var(--border)] bg-[var(--app-bg)] px-4 py-4">
             <div className="mb-8 flex items-center justify-between gap-4">
                 <h2 className="truncate text-sm font-bold text-[var(--text)]">{lead.name}</h2>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="text-[var(--text-subtle)] transition hover:text-[var(--text-muted)]"
-                    aria-label="Close lead detail"
-                >
-                    <X className="size-5" />
-                </button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close lead detail"
+                    >
+                        <X className="size-5" />
+                    </Button>
             </div>
 
             <dl className="space-y-0">
@@ -234,14 +223,9 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                             {score}
                         </span>
                         <span className="min-w-0">
-                            <span
-                                className={cn(
-                                    'inline-flex rounded px-2.5 py-1 text-xs font-bold',
-                                    toneSoftClass[lead.tone],
-                                )}
-                            >
+                            <Badge tone={lead.tone} className="px-2.5 py-1 text-xs font-bold">
                                 {lead.stage}
-                            </span>
+                            </Badge>
                             <span className="mt-1 block text-xs font-semibold text-[var(--text-muted)]">
                                 Based on conversation analysis
                             </span>
@@ -261,11 +245,12 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                             const isDoc = type === 'DOC'
 
                             return (
-                                <button
+                                <Button
                                     key={doc}
+                                    variant="soft"
                                     type="button"
                                     onClick={actionLog}
-                                    className="flex w-full items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
+                                    className="flex h-auto w-full items-center justify-start gap-3 rounded-md border border-[var(--border)] px-4 py-3 text-left"
                                 >
                                     <span
                                         className={cn(
@@ -280,7 +265,7 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                                     <span className="min-w-0 truncate text-xs font-semibold text-[var(--text-muted)]">
                                         {doc}
                                     </span>
-                                </button>
+                                </Button>
                             )
                         })
                     ) : (
@@ -330,48 +315,42 @@ export function LeadsView({ data }: { data: LeadListResult }) {
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
-                        <button
+                        <Button
+                            variant="outline"
                             type="button"
                             onClick={actionLog}
-                            className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
+                            className="px-4 py-2 font-semibold"
+                            icon={<Filter className="size-4" />}
                         >
-                            <Filter className="size-4" />
                             Filter
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                             type="button"
                             onClick={actionLog}
-                            className="inline-flex items-center gap-2 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-bold text-[var(--accent)] transition hover:bg-[var(--accent-strong)]"
+                            className="px-4 py-2 font-bold"
+                            icon={<Download className="size-4" />}
                         >
-                            <Download className="size-4" />
                             Export
-                        </button>
+                        </Button>
                     </div>
                 </div>
 
-                <div className="mb-6 flex flex-wrap gap-2">
-                    {tabs.map((tab) => (
-                        <button
-                            key={tab.label}
-                            type="button"
-                            onClick={() => {
-                                actionLog()
-                                setActiveTab(tab.label)
-                            }}
-                            className={cn(
-                                'inline-flex min-h-9 items-center gap-2 rounded-md px-5 text-xs font-medium transition',
-                                activeTab === tab.label
-                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                    : 'bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]',
-                            )}
-                        >
-                            {tab.label}
-                            <span className="rounded px-1.5 py-0.5 text-[10px] font-extrabold text-inherit opacity-80 bg-[rgba(255,255,255,0.07)]">
-                                {tab.count}
-                            </span>
-                        </button>
-                    ))}
-                </div>
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
+                    <TabsList>
+                        {tabs.map((tab) => (
+                            <TabsTrigger
+                                key={tab.label}
+                                value={tab.label}
+                                onClick={actionLog}
+                            >
+                                {tab.label}
+                                <span className="rounded bg-[rgba(255,255,255,0.07)] px-1.5 py-0.5 text-[10px] font-extrabold text-inherit opacity-80">
+                                    {tab.count}
+                                </span>
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
 
                 {filteredLeads.length > 0 ? (
                     <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">

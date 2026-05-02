@@ -1,6 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
@@ -67,10 +68,7 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
   const existingOrganization = await getOwnedOrganization(user.id);
 
   if (existingOrganization) {
-    return {
-      status: "success",
-      message: "Your company is already ready.",
-    };
+    redirect("/dashboard");
   }
 
   const parsed = onboardingSchema.safeParse({
@@ -171,8 +169,5 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
     webhookUrlConfigured: true,
   });
 
-  return {
-    status: "success",
-    message: "Your AI agent is ready.",
-  };
+  redirect("/dashboard");
 }

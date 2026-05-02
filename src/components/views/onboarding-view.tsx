@@ -4,8 +4,15 @@ import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Bot, Check, Languages, LoaderCircle, Shield, Sparkles } from "lucide-react";
 import { createCompany, type CreateCompanyState } from "@/app/onboarding/actions";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type OnboardingViewProps = {
   userName: string;
@@ -72,10 +79,6 @@ const defaults: Record<FieldName, string> = {
   telegramWebhookSecret: "",
 };
 
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <label className="text-[12px] font-medium text-[var(--text-muted)]">{children}</label>;
-}
-
 export function OnboardingView({ userName }: OnboardingViewProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [values, setValues] = useState(defaults);
@@ -111,9 +114,7 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
           </div>
           <h1 className="text-xl font-semibold">Building your agent</h1>
           <p className="mt-2 text-sm text-[var(--text-muted)]">Creating the company workspace and saving agent behavior.</p>
-          <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-[var(--surface-raised)]">
-            <div className="h-full w-2/3 animate-pulse rounded-full bg-[var(--accent)]" />
-          </div>
+          <Progress value={66} className="mt-6 h-1.5 bg-[var(--surface-raised)]" indicatorClassName="animate-pulse" />
         </section>
       </main>
     );
@@ -128,12 +129,9 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
           </div>
           <h1 className="text-xl font-semibold">Agent is ready</h1>
           <p className="mt-2 text-sm text-[var(--text-muted)]">{state.message || "Your company console is ready."}</p>
-          <Link
-            href="/leads"
-            className="mt-7 inline-flex h-10 items-center justify-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 text-sm font-medium text-[var(--accent)] transition hover:opacity-80"
-          >
-            Jump to console
-          </Link>
+          <Button asChild size="lg" className="mt-7">
+            <Link href="/dashboard">Jump to console</Link>
+          </Button>
         </section>
       </main>
     );
@@ -141,7 +139,7 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] px-5 py-8 text-[var(--text)]">
-      <form action={action} className="w-full max-w-[680px] rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6">
+      <Card as="form" action={action} className="w-full max-w-[680px] p-6">
         {Object.entries(values).map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
@@ -153,9 +151,7 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
           </div>
           <div className="text-right text-[12px] text-[var(--text-muted)]">
             Step {stepIndex + 1} of {steps.length}
-            <div className="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-[var(--surface-raised)]">
-              <div className="h-full rounded-full bg-[var(--accent)] transition-all" style={{ width: `${percent}%` }} />
-            </div>
+            <Progress value={percent} className="mt-2 h-1.5 w-28 bg-[var(--surface-raised)]" />
           </div>
         </div>
 
@@ -171,114 +167,110 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
 
         <div className="space-y-4">
           {step.fields.includes("name") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Company name</FieldLabel>
-              <input
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Company name</Label>
+              <Input
                 value={values.name}
                 onChange={(event) => updateValue("name", event.target.value)}
-                className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-sm outline-none transition focus:border-[var(--accent-border)]"
                 placeholder="Google"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("defaultLanguage") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Default language</FieldLabel>
-              <div className="grid grid-cols-2 gap-2">
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Default language</Label>
+              <ToggleGroup
+                type="single"
+                value={values.defaultLanguage}
+                onValueChange={(language) => {
+                  if (language) {
+                    updateValue("defaultLanguage", language)
+                  }
+                }}
+                className="grid grid-cols-2"
+              >
                 {["Indonesian", "English"].map((language) => (
-                  <button
+                  <ToggleGroupItem
                     key={language}
-                    type="button"
-                    onClick={() => updateValue("defaultLanguage", language)}
-                    className={cn(
-                      "h-10 rounded-md border px-3 text-sm transition",
-                      values.defaultLanguage === language
-                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text-muted)] hover:text-[var(--text)]",
-                    )}
+                    value={language}
                   >
                     {language}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
-            </div>
+              </ToggleGroup>
+            </Field>
           ) : null}
 
           {step.fields.includes("brandVoice") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Brand voice</FieldLabel>
-              <textarea
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Brand voice</Label>
+              <Textarea
                 value={values.brandVoice}
                 onChange={(event) => updateValue("brandVoice", event.target.value)}
-                className="min-h-28 w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm outline-none transition focus:border-[var(--accent-border)]"
+                className="min-h-28"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("replyInstructions") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Reply instructions</FieldLabel>
-              <textarea
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Reply instructions</Label>
+              <Textarea
                 value={values.replyInstructions}
                 onChange={(event) => updateValue("replyInstructions", event.target.value)}
-                className="min-h-24 w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm outline-none transition focus:border-[var(--accent-border)]"
+                className="min-h-24"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("conversationRules") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Conversation rules</FieldLabel>
-              <textarea
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Conversation rules</Label>
+              <Textarea
                 value={values.conversationRules}
                 onChange={(event) => updateValue("conversationRules", event.target.value)}
-                className="min-h-28 w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm outline-none transition focus:border-[var(--accent-border)]"
+                className="min-h-28"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("geminiApiKey") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Gemini API key</FieldLabel>
-              <input
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Gemini API key</Label>
+              <Input
                 value={values.geminiApiKey}
                 onChange={(event) => updateValue("geminiApiKey", event.target.value)}
                 type="password"
-                className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-sm outline-none transition focus:border-[var(--accent-border)]"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("telegramBotToken") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Telegram bot token</FieldLabel>
-              <input
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Telegram bot token</Label>
+              <Input
                 value={values.telegramBotToken}
                 onChange={(event) => updateValue("telegramBotToken", event.target.value)}
                 type="password"
-                className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-sm outline-none transition focus:border-[var(--accent-border)]"
               />
-            </div>
+            </Field>
           ) : null}
 
           {step.fields.includes("telegramWebhookSecret") ? (
-            <div className="space-y-1.5">
-              <FieldLabel>Telegram webhook secret</FieldLabel>
-              <input
+            <Field>
+              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Telegram webhook secret</Label>
+              <Input
                 value={values.telegramWebhookSecret}
                 onChange={(event) => updateValue("telegramWebhookSecret", event.target.value)}
                 type="password"
-                className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-sm outline-none transition focus:border-[var(--accent-border)]"
               />
-            </div>
+            </Field>
           ) : null}
         </div>
 
         {state.status === "error" ? (
-          <div className="mt-5 rounded-md border border-[var(--error-soft)] bg-[var(--error-soft)] px-3 py-2 text-sm text-[var(--error)]">
-            {state.message}
-          </div>
+          <Alert variant="destructive" className="mt-5">{state.message}</Alert>
         ) : null}
 
         <div className="mt-7 flex items-center justify-between gap-3">
@@ -309,7 +301,7 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
             </Button>
           )}
         </div>
-      </form>
+      </Card>
     </main>
   );
 }

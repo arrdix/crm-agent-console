@@ -7,7 +7,7 @@ export default async function OnboardingPage() {
   const organization = await getOwnedOrganization(user.id);
 
   if (organization) {
-    redirect("/leads");
+    redirect("/dashboard");
   }
 
   return <OnboardingView userName={user.name ?? user.email ?? "there"} />;

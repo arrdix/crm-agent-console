@@ -11,7 +11,11 @@ import {
 } from "@/app/(dashboard)/agent/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel as FieldLabelRoot } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SectionHeader } from "@/components/ui/section-header";
+import { Textarea } from "@/components/ui/textarea";
 import type { organizations } from "@/db/schema";
 
 const initialSaveState: SaveAgentSettingsState = {
@@ -25,19 +29,16 @@ const initialPreviewState: PreviewAgentReplyState = {
   retrievedKnowledge: [],
 };
 
-const fieldClassName =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text)] outline-none transition placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-border)] focus:ring-2 focus:ring-[var(--accent-soft)]";
-
 type AgentViewProps = {
   organization: typeof organizations.$inferSelect;
 };
 
 function FieldLabel({ label, detail }: { label: string; detail: string }) {
   return (
-    <div className="mb-2 flex items-end justify-between gap-4">
-      <label className="text-xs font-semibold text-[var(--text)]">{label}</label>
-      <span className="text-right text-[12px] text-[var(--text-muted)]">{detail}</span>
-    </div>
+    <FieldLabelRoot className="mb-2">
+      <Label>{label}</Label>
+      <FieldDescription>{detail}</FieldDescription>
+    </FieldLabelRoot>
   );
 }
 
@@ -124,54 +125,54 @@ export function AgentView({ organization }: AgentViewProps) {
             <form action={saveAction} className="space-y-5" onSubmit={startSaveLoading}>
               <input type="hidden" name="organizationId" value={organization.id} />
 
-              <section>
+              <Field>
                 <FieldLabel label="Brand Voice" detail="How the agent should sound" />
-                <textarea
+                <Textarea
                   name="brandVoice"
                   value={brandVoice}
                   onChange={(event) => setBrandVoice(event.target.value)}
                   rows={4}
-                  className={fieldClassName}
+                  className="text-xs"
                 />
-              </section>
+              </Field>
 
-              <section>
+              <Field>
                 <FieldLabel label="Reply Instructions" detail="Formatting and response style" />
-                <textarea
+                <Textarea
                   name="replyInstructions"
                   value={replyInstructions}
                   onChange={(event) => setReplyInstructions(event.target.value)}
                   rows={5}
-                  className={fieldClassName}
+                  className="text-xs"
                 />
-              </section>
+              </Field>
 
-              <section>
+              <Field>
                 <FieldLabel label="Conversation Rules" detail="When to answer, ask, or qualify" />
-                <textarea
+                <Textarea
                   name="conversationRules"
                   value={conversationRules}
                   onChange={(event) => setConversationRules(event.target.value)}
                   rows={6}
-                  className={fieldClassName}
+                  className="text-xs"
                 />
-              </section>
+              </Field>
 
-              <section>
+              <Field>
                 <FieldLabel label="Default Language" detail="Fixed language for every reply" />
                 <div className="relative">
                   <Languages className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <select
+                  <NativeSelect
                     name="defaultLanguage"
                     value={defaultLanguage}
                     onChange={(event) => setDefaultLanguage(event.target.value)}
-                    className={`${fieldClassName} appearance-none pl-9`}
+                    className="h-auto py-2 pl-9 text-xs"
                   >
-                    <option value="Indonesian">Indonesian</option>
-                    <option value="English">English</option>
-                  </select>
+                    <NativeSelectOption value="Indonesian">Indonesian</NativeSelectOption>
+                    <NativeSelectOption value="English">English</NativeSelectOption>
+                  </NativeSelect>
                 </div>
-              </section>
+              </Field>
 
               <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
                 <MessageLine state={saveState} />
@@ -200,12 +201,12 @@ export function AgentView({ organization }: AgentViewProps) {
 
               <div>
                 <FieldLabel label="Inbound Message" detail="Draft settings are included" />
-                <textarea
+                <Textarea
                   name="testMessage"
                   value={testMessage}
                   onChange={(event) => setTestMessage(event.target.value)}
                   rows={5}
-                  className={fieldClassName}
+                  className="text-xs"
                 />
               </div>
 

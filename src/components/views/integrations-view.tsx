@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { IntegrationLogo } from "@/components/ui/integration-logo";
 import { SectionHeader } from "@/components/ui/section-header";
+import { Switch } from "@/components/ui/switch";
 import { automationRules, integrations as initialIntegrations } from "@/lib/mock-data";
 import { actionLog, cn } from "@/lib/utils";
 
@@ -47,22 +48,16 @@ export function IntegrationsView() {
                   <p className="truncate text-[12px] text-[var(--text-muted)]">{integration.description}</p>
                   <p className="mt-1 text-[12px] text-[var(--text-subtle)]">{integration.status}</p>
                 </div>
-                <Button
-                  variant="ghost"
+                <Switch
+                  checked={integration.active}
                   onClick={() => {
                     actionLog();
                     setIntegrations((items) =>
                       items.map((item, itemIndex) => (itemIndex === index ? { ...item, active: !item.active } : item)),
                     );
                   }}
-                  className={cn(
-                    "relative h-5 w-9 rounded-full border transition",
-                    integration.active ? "border-[var(--accent-border)] bg-[var(--accent-strong)]" : "border-[var(--border-strong)] bg-[var(--surface)]",
-                  )}
                   aria-label={`Toggle ${integration.name}`}
-                >
-                  <span className={cn("absolute top-0.5 size-4 rounded-full transition", integration.active ? "left-4 bg-[var(--accent)]" : "left-0.5 bg-[var(--text-subtle)]")} />
-                </Button>
+                />
               </div>
             ))}
           </div>

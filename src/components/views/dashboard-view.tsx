@@ -14,8 +14,15 @@ import {
     Target,
     Timer,
 } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import {
+    ChartContainer,
+    ChartTooltip,
+    ChartTooltipContent,
+    type ChartConfig,
+} from '@/components/ui/chart'
 import type { DashboardAnalytics, DashboardIntentBucket } from '@/lib/dashboard'
 import { cn } from '@/lib/utils'
 
@@ -29,11 +36,24 @@ type DashboardCardProps = Pick<DashboardViewProps, 'data'> & {
 
 const heatmapToneClass: Record<DashboardIntentBucket['id'], string> = {
     zero: 'bg-[var(--surface-raised)] text-[var(--text-muted)]',
-    low: 'bg-[var(--blue-soft)] text-[var(--blue)]',
-    medium: 'bg-[var(--purple-soft)] text-[var(--purple)]',
-    qualified: 'bg-[var(--warn-soft)] text-[var(--warn)]',
-    high: 'bg-[var(--accent-soft)] text-[var(--accent)]',
+    low: 'text-[var(--text)]',
+    medium: 'text-[var(--text)]',
+    qualified: 'text-[var(--accent-contrast)]',
+    high: 'bg-[var(--accent)] text-[var(--accent-contrast)]',
 }
+
+const heatmapAccentRamp: Partial<Record<DashboardIntentBucket['id'], string>> = {
+    low: 'color-mix(in srgb, var(--accent) 24%, var(--border-strong))',
+    medium: 'color-mix(in srgb, var(--accent) 46%, var(--border-strong))',
+    qualified: 'color-mix(in srgb, var(--accent) 72%, var(--border-strong))',
+}
+
+const messageVolumeChartConfig = {
+    count: {
+        label: 'Message',
+        color: 'var(--accent)',
+    },
+} satisfies ChartConfig
 
 function formatHours(value: number | null) {
     if (value === null) {
@@ -123,26 +143,15 @@ function SectionTitle({
     )
 }
 
-function MiniBarSeries({
-    data,
-    tone = 'accent',
-}: {
-    data: number[]
-    tone?: 'accent' | 'blue' | 'success'
-}) {
+function MiniBarSeries({ data }: { data: number[] }) {
     const max = Math.max(...data, 1)
-    const toneClassName = {
-        accent: 'bg-[var(--accent)]',
-        blue: 'bg-[var(--blue)]',
-        success: 'bg-[var(--accent)]',
-    }[tone]
 
     return (
         <div className="flex h-16 items-end gap-1">
             {data.map((value, index) => (
                 <div key={`${index}-${value}`} className="flex min-w-0 flex-1 items-end">
                     <div
-                        className={cn('w-full rounded-t-sm opacity-90', toneClassName)}
+                        className="w-full rounded-t-sm bg-[var(--border-strong)] opacity-90"
                         style={{ height: `${value > 0 ? Math.max(10, (value / max) * 100) : 3}%` }}
                     />
                 </div>
@@ -201,7 +210,7 @@ function ResponseLatency({ className, data }: DashboardCardProps) {
                         </div>
                     </div>
 
-                    <MiniBarSeries data={latency.recentPoints} tone="accent" />
+                    <MiniBarSeries data={latency.recentPoints} />
                 </div>
             )}
         </Card>
@@ -240,8 +249,8 @@ function DocumentGenerationVolume({ className, data }: DashboardCardProps) {
                             Last 30 days
                         </p>
                     </div>
-                    <div className="rounded-md bg-[var(--accent-soft)] p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--accent)]">
+                    <div className="rounded-md bg-[var(--surface-raised)] p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
                             Delivery source
                         </p>
                         <p className="mt-1 text-[12px] font-bold text-[var(--text)]">
@@ -258,7 +267,6 @@ function DailyMessageVolume({ className, data }: DashboardCardProps) {
     const trend = data.messageVolumeTrends
     const visibleDays = trend.daily
     const values = visibleDays.map((point) => point.count)
-    const max = Math.max(...values, 1)
 
     return (
         <Card className={cn('p-4', className)}>
@@ -294,30 +302,39 @@ function DailyMessageVolume({ className, data }: DashboardCardProps) {
                     </div>
 
                     <div className="overflow-x-auto pb-1">
-                        <div className="flex h-44 min-w-[520px] items-end gap-1 sm:min-w-[620px] 2xl:min-w-0">
-                            {visibleDays.map((point, index) => {
-                                const showLabel =
-                                    index % 5 === 0 || index === visibleDays.length - 1
-
-                                return (
-                                    <div
-                                        key={point.label}
-                                        className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
-                                    >
-                                        <div
-                                            className="rounded-t-sm bg-[var(--blue)]"
-                                            title={`${point.label}: ${point.count}`}
-                                            style={{
-                                                height: `${point.count > 0 ? Math.max(8, (point.count / max) * 100) : 2}%`,
-                                            }}
-                                        />
-                                        <span className="truncate text-center text-[9px] font-semibold text-[var(--text-subtle)]">
-                                            {showLabel ? point.label : ''}
-                                        </span>
-                                    </div>
-                                )
-                            })}
-                        </div>
+                        <ChartContainer
+                            config={messageVolumeChartConfig}
+                            className="h-44 w-full min-w-[520px] sm:min-w-[620px] 2xl:min-w-0"
+                        >
+                            <BarChart
+                                accessibilityLayer
+                                responsive
+                                data={visibleDays}
+                                margin={{ left: 0, right: 0 }}
+                                style={{ width: '100%', height: '100%' }}
+                            >
+                                <CartesianGrid
+                                    vertical={false}
+                                    stroke="var(--border-strong)"
+                                    strokeDasharray="3 3"
+                                />
+                                <XAxis
+                                    dataKey="label"
+                                    tickLine={false}
+                                    axisLine={false}
+                                    tickMargin={8}
+                                    interval={4}
+                                    minTickGap={10}
+                                    fontSize={10}
+                                />
+                                <YAxis hide domain={[0, 'dataMax']} />
+                                <ChartTooltip
+                                    cursor={false}
+                                    content={<ChartTooltipContent indicator="line" />}
+                                />
+                                <Bar dataKey="count" fill="var(--color-count)" radius={[3, 3, 0, 0]} />
+                            </BarChart>
+                        </ChartContainer>
                     </div>
                 </div>
             )}
@@ -364,29 +381,40 @@ function HourlyMessageVolume({ className, data }: DashboardCardProps) {
                     </div>
 
                     <div className="overflow-x-auto pb-1">
-                        <div className="flex h-44 min-w-[480px] items-end gap-1 sm:min-w-[560px] 2xl:min-w-0">
-                            {trend.hourly.map((point, index) => {
-                                const showLabel = index % 6 === 0
-
-                                return (
-                                    <div
-                                        key={point.label}
-                                        className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
-                                    >
-                                        <div
-                                            className="rounded-t-sm bg-[var(--accent)]"
-                                            title={`${point.label}: ${point.count}`}
-                                            style={{
-                                                height: `${point.count > 0 ? Math.max(8, (point.count / max) * 100) : 2}%`,
-                                            }}
-                                        />
-                                        <span className="text-center text-[9px] font-semibold text-[var(--text-subtle)]">
-                                            {showLabel ? index : ''}
-                                        </span>
-                                    </div>
-                                )
-                            })}
-                        </div>
+                        <ChartContainer
+                            config={messageVolumeChartConfig}
+                            className="h-44 w-full min-w-[480px] sm:min-w-[560px] 2xl:min-w-0"
+                        >
+                            <BarChart
+                                accessibilityLayer
+                                responsive
+                                data={trend.hourly}
+                                margin={{ left: 0, right: 0 }}
+                                style={{ width: '100%', height: '100%' }}
+                            >
+                                <CartesianGrid
+                                    vertical={false}
+                                    stroke="var(--border-strong)"
+                                    strokeDasharray="3 3"
+                                />
+                                <XAxis
+                                    dataKey="label"
+                                    tickLine={false}
+                                    axisLine={false}
+                                    tickMargin={8}
+                                    interval={5}
+                                    minTickGap={10}
+                                    fontSize={10}
+                                    tickFormatter={(value: string) => value.slice(0, 2)}
+                                />
+                                <YAxis hide domain={[0, 'dataMax']} />
+                                <ChartTooltip
+                                    cursor={false}
+                                    content={<ChartTooltipContent indicator="line" />}
+                                />
+                                <Bar dataKey="count" fill="var(--color-count)" radius={[3, 3, 0, 0]} />
+                            </BarChart>
+                        </ChartContainer>
                     </div>
                 </div>
             )}
@@ -432,9 +460,7 @@ function PillarDistribution({ className, data }: DashboardCardProps) {
                                 <div
                                     className={cn(
                                         'flex h-full min-w-7 items-center justify-end rounded-md px-2 text-[11px] font-bold',
-                                        item.key === 'budget'
-                                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                                            : 'bg-[var(--blue)] text-white',
+                                        'bg-white text-[var(--accent-contrast)]',
                                     )}
                                     style={{
                                         width: `${Math.max(8, (item.count / maxCount) * 100)}%`,
@@ -501,6 +527,11 @@ function IntentHeatmap({ className, data }: DashboardCardProps) {
                                         'rounded px-2 py-1 text-center text-[11px] font-bold',
                                         heatmapToneClass[bucket.id],
                                     )}
+                                    style={
+                                        heatmapAccentRamp[bucket.id]
+                                            ? { backgroundColor: heatmapAccentRamp[bucket.id] }
+                                            : undefined
+                                    }
                                 >
                                     {bucket.label}
                                 </span>
@@ -508,17 +539,17 @@ function IntentHeatmap({ className, data }: DashboardCardProps) {
                                     <div
                                         className={cn(
                                             'flex h-full min-w-8 items-center justify-end rounded-md px-2 text-[11px] font-bold',
-                                            bucket.id === 'high'
-                                                ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                                                : bucket.id === 'qualified'
-                                                  ? 'bg-[var(--warn)] text-white'
-                                                  : bucket.id === 'medium'
-                                                    ? 'bg-[var(--purple)] text-white'
-                                                    : bucket.id === 'low'
-                                                      ? 'bg-[var(--blue)] text-white'
-                                                      : 'bg-[var(--border-strong)] text-[var(--text-muted)]',
+                                            bucket.id !== 'zero'
+                                                ? bucket.id === 'high' || bucket.id === 'qualified'
+                                                    ? 'text-[var(--accent-contrast)]'
+                                                    : 'text-[var(--text)]'
+                                                : 'bg-[var(--border-strong)] text-[var(--text-muted)]',
                                         )}
                                         style={{
+                                            backgroundColor:
+                                                bucket.id === 'high'
+                                                    ? 'var(--accent)'
+                                                    : heatmapAccentRamp[bucket.id],
                                             width: `${bucket.count > 0 ? Math.max(10, (bucket.count / maxCount) * 100) : 2}%`,
                                         }}
                                     >
@@ -602,7 +633,7 @@ function ConversionVelocity({ className, data }: DashboardCardProps) {
                                     </p>
                                 </div>
                                 <div className="text-right">
-                                    <p className="text-[12px] font-bold text-[var(--accent)]">
+                                    <p className="text-[12px] font-bold text-[var(--text-muted)]">
                                         {formatHours(lead.conversionHours)}
                                     </p>
                                     <p className="mt-0.5 text-[11px] text-[var(--text-subtle)]">
@@ -658,7 +689,7 @@ function TopKnowledgeSources({ className, data }: DashboardCardProps) {
                             </div>
                             <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]">
                                 <div
-                                    className="h-full rounded-full bg-[var(--accent)]"
+                                    className="h-full rounded-full bg-[var(--border-strong)]"
                                     style={{
                                         width: `${Math.max(6, (source.retrievals / maxRetrievals) * 100)}%`,
                                     }}
@@ -702,7 +733,7 @@ function SpamValueRatio({ className, data }: DashboardCardProps) {
                             {ratio.droppedPercentage >= 16 ? `${ratio.droppedPercentage}%` : null}
                         </div>
                         <div
-                            className="flex items-center justify-center bg-[var(--accent)] text-[11px] font-bold text-[var(--accent-contrast)]"
+                            className="flex items-center justify-center bg-[var(--success)] text-[11px] font-bold text-white"
                             style={{ width: `${ratio.proceededPercentage}%` }}
                         >
                             {ratio.proceededPercentage >= 16
@@ -720,8 +751,8 @@ function SpamValueRatio({ className, data }: DashboardCardProps) {
                                 {ratio.dropped}
                             </p>
                         </div>
-                        <div className="rounded-md bg-[var(--accent-soft)] p-3">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--accent)]">
+                        <div className="rounded-md bg-[var(--success-soft)] p-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--success)]">
                                 Lead extraction
                             </p>
                             <p className="mt-1 text-lg font-bold text-[var(--text)]">
@@ -742,8 +773,8 @@ function SuccessfulTraceRates({ className, data }: DashboardCardProps) {
             label: 'Success',
             count: health.success,
             percentage: health.successPercentage,
-            className: 'bg-[var(--accent)]',
-            textClassName: 'text-[var(--accent)]',
+            className: 'bg-[var(--success)]',
+            textClassName: 'text-[var(--success)]',
         },
         {
             label: 'Failure',
@@ -983,7 +1014,7 @@ export function DashboardView({ data }: DashboardViewProps) {
                             Lead Qualification Snapshot
                         </h1>
                     </div>
-                    <Badge tone={data.totalLeads > 0 ? 'accent' : 'muted'}>
+                    <Badge tone="accent">
                         {data.totalLeads} leads analyzed
                     </Badge>
                 </div>
@@ -1018,10 +1049,10 @@ export function DashboardView({ data }: DashboardViewProps) {
                 />
 
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-                    <ResponseLatency data={data} />
-                    <DocumentGenerationVolume data={data} />
                     <SpamValueRatio data={data} />
                     <SuccessfulTraceRates data={data} />
+                    <ResponseLatency data={data} />
+                    <DocumentGenerationVolume data={data} />
                     <ApiHealth data={data} />
                 </div>
             </section>
