@@ -64,6 +64,12 @@ export type PipelineResult = {
 
 export type RecordedIncomingMessage = {
   leadId: string;
+  notification: {
+    id: string;
+    leadName: string | null;
+    preview: string;
+    createdAt: string;
+  };
 };
 
 export type GenerateAgentReplyInput = {
@@ -151,18 +157,33 @@ export async function recordIncomingMessage(
     })
     .returning();
 
-  await db.insert(messages).values({
-    leadId: lead.id,
-    organizationId: parsed.organization.id,
-    content: parsed.messageText,
-    sender: "user",
-    metadata: {
-      telegramMessageId: parsed.telegramMessageId,
-      chatId: parsed.chatId,
-    },
-  });
+  const [message] = await db
+    .insert(messages)
+    .values({
+      leadId: lead.id,
+      organizationId: parsed.organization.id,
+      content: parsed.messageText,
+      sender: "user",
+      metadata: {
+        telegramMessageId: parsed.telegramMessageId,
+        chatId: parsed.chatId,
+      },
+    })
+    .returning({
+      id: messages.id,
+      content: messages.content,
+      createdAt: messages.createdAt,
+    });
 
-  return { leadId: lead.id };
+  return {
+    leadId: lead.id,
+    notification: {
+      id: message.id,
+      leadName: lead.name,
+      preview: message.content,
+      createdAt: message.createdAt.toISOString(),
+    },
+  };
 }
 
 export async function generateAgentReply(input: GenerateAgentReplyInput): Promise<PipelineResult> {

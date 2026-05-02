@@ -46,6 +46,8 @@
     "pdf-parse": "^2.4.5",
     "postgres": "^3.4.9",
     "puppeteer": "^24.42.0",
+    "pusher": "^5.3.3",
+    "pusher-js": "^8.5.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^3.8.1",

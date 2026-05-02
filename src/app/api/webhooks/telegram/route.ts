@@ -5,6 +5,7 @@ import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { recordIncomingMessage } from "@/lib/ai/pipeline";
 import { enqueueTelegramReplyJob } from "@/lib/ai/reply-debounce";
+import { publishMessageNotification } from "@/lib/pusher";
 
 export const runtime = "nodejs";
 
@@ -102,6 +103,10 @@ export async function POST(request: NextRequest) {
       messageText: text,
       telegramMessageId: message.message_id,
       chatId,
+    });
+
+    await publishMessageNotification(organization.id, recorded.notification).catch((error) => {
+      console.error("Failed to publish message notification", error);
     });
 
     await enqueueTelegramReplyJob({
