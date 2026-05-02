@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { signOut } from "@/auth";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { requireDb } from "@/db/require-db";
-import { organizations as organizationsTable } from "@/db/schema";
+import { knowledgeVault, organizations as organizationsTable } from "@/db/schema";
 import {
   ACTIVE_ORGANIZATION_COOKIE_NAME,
   getAllOrganizations,
@@ -16,7 +16,14 @@ import {
 
 export default async function DashboardGroupLayout({ children }: { children: ReactNode }) {
   const { organization, user } = await requireCurrentOrganization();
-  const organizationOptions = user.role === "superadmin" ? await getAllOrganizations() : [];
+  const [organizationOptions, knowledgeRows] = await Promise.all([
+    user.role === "superadmin" ? getAllOrganizations() : Promise.resolve([]),
+    requireDb()
+      .select({ id: knowledgeVault.id })
+      .from(knowledgeVault)
+      .where(eq(knowledgeVault.organizationId, organization.id))
+      .limit(1),
+  ]);
 
   async function signOutUser() {
     "use server";
@@ -79,6 +86,7 @@ export default async function DashboardGroupLayout({ children }: { children: Rea
       switchOrganizationAction={switchOrganization}
       organization={{ id: organization.id, name: organization.name, isAgentOnline: organization.isAgentOnline }}
       organizationOptions={organizationOptions.map((option) => ({ id: option.id, name: option.name }))}
+      hasKnowledgeSources={knowledgeRows.length > 0}
       user={{ name: user.name, email: user.email, role: user.role }}
     >
       {children}

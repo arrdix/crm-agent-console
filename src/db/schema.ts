@@ -58,7 +58,7 @@ export const organizations = pgTable("organizations", {
   name: varchar("name", { length: 160 }).notNull(),
   telegramBotToken: text("telegram_bot_token").notNull(),
   telegramWebhookSecret: text("telegram_webhook_secret").notNull(),
-  isAgentOnline: boolean("is_agent_online").notNull().default(true),
+  isAgentOnline: boolean("is_agent_online").notNull().default(false),
   brandVoice: text("brand_voice").notNull().default(defaultAgentBrandVoice),
   replyInstructions: text("reply_instructions")
     .notNull()

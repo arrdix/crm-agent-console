@@ -1,21 +1,37 @@
 'use client'
 
-import { FileUp, UploadCloud } from 'lucide-react'
-import { useActionState, useEffect, useRef } from 'react'
+import { Bot, FileUp, LoaderCircle, UploadCloud } from 'lucide-react'
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
+    turnAgentOnline,
     uploadKnowledgeFile,
+    type TurnAgentOnlineState,
     type UploadKnowledgeState,
 } from '@/app/(dashboard)/vault/actions'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
+import { KnowledgePromptArtwork } from '@/components/ui/knowledge-prompt-artwork'
 import { SectionHeader } from '@/components/ui/section-header'
 import type { organizations } from '@/db/schema'
 import type { KnowledgeSourceSummary } from '@/lib/knowledge-vault'
 import { actionLog, cn } from '@/lib/utils'
 
 const initialUploadState: UploadKnowledgeState = {
+    status: 'idle',
+    message: '',
+}
+
+const initialTurnAgentOnlineState: TurnAgentOnlineState = {
     status: 'idle',
     message: '',
 }
@@ -50,10 +66,15 @@ export function VaultView({ organization, sources }: VaultViewProps) {
     const router = useRouter()
     const searchParams = useSearchParams()
     const formRef = useRef<HTMLFormElement>(null)
+    const firstUploadStartedEmptyRef = useRef(false)
+    const firstUploadPromptShownRef = useRef(false)
     const [uploadState, formAction, isUploading] = useActionState(
         uploadKnowledgeFile,
         initialUploadState,
     )
+    const [turnAgentOnlineState, setTurnAgentOnlineState] = useState(initialTurnAgentOnlineState)
+    const [isTurningAgentOnline, startTurnAgentOnlineTransition] = useTransition()
+    const [firstKnowledgePromptOpen, setFirstKnowledgePromptOpen] = useState(false)
     const visibleSources = sources.map((source) => ({
         name: source.sourceName,
         chunks: source.chunks,
@@ -66,13 +87,93 @@ export function VaultView({ organization, sources }: VaultViewProps) {
 
     useEffect(() => {
         if (uploadState.status === 'success') {
+            let timeoutId: number | undefined
+
             formRef.current?.reset()
+
+            if (firstUploadStartedEmptyRef.current && !firstUploadPromptShownRef.current) {
+                firstUploadPromptShownRef.current = true
+                firstUploadStartedEmptyRef.current = false
+                timeoutId = window.setTimeout(() => {
+                    setFirstKnowledgePromptOpen(true)
+                }, 3000)
+            }
+
             router.refresh()
+
+            return () => {
+                if (timeoutId) {
+                    window.clearTimeout(timeoutId)
+                }
+            }
         }
     }, [router, uploadState.status])
 
+    function handleTurnAgentOnline() {
+        actionLog()
+        startTurnAgentOnlineTransition(() => {
+            void turnAgentOnline()
+                .then((result) => {
+                    setTurnAgentOnlineState(result)
+
+                    if (result.status === 'success') {
+                        setFirstKnowledgePromptOpen(false)
+                        router.refresh()
+                    }
+                })
+                .catch((error) => {
+                    setTurnAgentOnlineState({
+                        status: 'error',
+                        message: error instanceof Error ? error.message : 'AI Agent could not be turned on.',
+                    })
+                })
+        })
+    }
+
     return (
         <div className="h-full overflow-auto px-7 py-6">
+            <Dialog open={firstKnowledgePromptOpen} onOpenChange={setFirstKnowledgePromptOpen}>
+                <DialogContent className="max-w-[460px] p-5 sm:p-6">
+                    <KnowledgePromptArtwork variant="success" />
+                    <DialogHeader className="text-center">
+                        <DialogTitle className="text-base">Congrats, knowledge added</DialogTitle>
+                        <DialogDescription className="mx-auto max-w-sm">
+                            Your first knowledge source is indexed. Turn on the AI Agent so it can start replying with this context.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="mt-5">
+                        {turnAgentOnlineState.status === 'error' ? (
+                            <p className="mb-3 text-[12px] text-[var(--error)]">
+                                {turnAgentOnlineState.message}
+                            </p>
+                        ) : null}
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    actionLog()
+                                    setFirstKnowledgePromptOpen(false)
+                                }}
+                            >
+                                Later
+                            </Button>
+                            <Button
+                                disabled={isTurningAgentOnline}
+                                onClick={handleTurnAgentOnline}
+                                icon={
+                                    isTurningAgentOnline ? (
+                                        <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                        <Bot className="size-3.5" aria-hidden="true" />
+                                    )
+                                }
+                            >
+                                {isTurningAgentOnline ? 'Turning on...' : 'Turn on AI Agent'}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
             <div className="mb-5">
                 <h2 className="text-[14px] font-semibold text-[var(--text)]">Knowledge Vault</h2>
                 <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
@@ -94,7 +195,10 @@ export function VaultView({ organization, sources }: VaultViewProps) {
                                     required
                                     accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                     className="sr-only"
-                                    onChange={() => formRef.current?.requestSubmit()}
+                                    onChange={() => {
+                                        firstUploadStartedEmptyRef.current = visibleSources.length === 0
+                                        formRef.current?.requestSubmit()
+                                    }}
                                 />
                                 <span className="mb-3 flex size-14 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] transition group-hover:border-[var(--accent)]">
                                     <UploadCloud className="size-6" strokeWidth={1.8} />

@@ -93,6 +93,7 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
     .values({
       ownerUserId: user.id,
       name: parsed.data.name,
+      isAgentOnline: false,
       defaultLanguage: parsed.data.defaultLanguage,
       brandVoice: parsed.data.brandVoice,
       replyInstructions: parsed.data.replyInstructions,
@@ -104,6 +105,7 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
       target: organizations.ownerUserId,
       set: {
         name: parsed.data.name,
+        isAgentOnline: false,
         defaultLanguage: parsed.data.defaultLanguage,
         brandVoice: parsed.data.brandVoice,
         replyInstructions: parsed.data.replyInstructions,
@@ -165,5 +167,8 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
     webhookUrlConfigured: true,
   });
 
-  redirect("/dashboard");
+  return {
+    status: "success",
+    message: "Your company console is ready.",
+  };
 }
