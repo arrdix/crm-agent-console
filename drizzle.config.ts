@@ -29,7 +29,9 @@ function loadLocalEnv() {
       const [key, ...valueParts] = trimmed.split("=");
       const value = valueParts.join("=").replace(/^["']|["']$/g, "");
 
-      process.env[key] ??= value;
+      if (!process.env[key]) {
+        process.env[key] = value;
+      }
     }
   }
 }

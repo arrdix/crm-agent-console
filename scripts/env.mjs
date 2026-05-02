@@ -46,7 +46,9 @@ export function getEnvFileSummaries() {
 export function loadLocalEnv() {
   for (const envFilePath of envFiles) {
     for (const [key, value] of parseEnvFile(envFilePath)) {
-      process.env[key] ??= value;
+      if (!process.env[key]) {
+        process.env[key] = value;
+      }
     }
   }
 }
