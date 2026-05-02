@@ -76,7 +76,6 @@ export function MessageNotificationWatcher({ organizationId }: { organizationId:
                         title: titleForNotification(notification),
                         description: notification.preview,
                         actionHref: '/inbox',
-                        actionLabel: 'Open inbox',
                     })
                 }
             } catch (error) {
