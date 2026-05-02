@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireCurrentOrganization } from "@/lib/current-company";
-import { indexKnowledgeFileForOrganization } from "@/lib/knowledge-vault";
+import { indexKnowledgeFileForOrganization } from "@/lib/knowledge-file-upload";
 
 export type UploadKnowledgeState = {
   status: "idle" | "success" | "error";
