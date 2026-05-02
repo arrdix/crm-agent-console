@@ -1,6 +1,20 @@
 import { appendFileSync } from "node:fs";
 import { getDatabaseUrl, getEnvFileSummaries, loadLocalEnv } from "./env.mjs";
 
+const databaseUrlKeys = ["SUPABASE_SESSION_POOLER_URL", "SUPABASE_TRANSACTION_POOLER_URL", "DATABASE_URL"];
+
+function getDatabaseUrlStatus() {
+  return databaseUrlKeys.map((key) => {
+    const value = process.env[key];
+
+    if (value === undefined) {
+      return `${key}=missing`;
+    }
+
+    return `${key}=${value.trim() ? "set" : "empty"}`;
+  });
+}
+
 loadLocalEnv();
 
 const databaseUrl = getDatabaseUrl();
@@ -18,7 +32,8 @@ if (!databaseUrl) {
 
   console.error(
     [
-      "::error title=Missing database URL::Set SUPABASE_SESSION_POOLER_URL, SUPABASE_TRANSACTION_POOLER_URL, or DATABASE_URL in the Vercel Production environment.",
+      `Database URL status: ${getDatabaseUrlStatus().join(", ")}`,
+      "::error title=Missing database URL::Set a non-empty SUPABASE_SESSION_POOLER_URL, SUPABASE_TRANSACTION_POOLER_URL, or DATABASE_URL value in the Vercel Production environment.",
       "The GitHub Actions deploy workflow pulls Vercel Production env into .env.local before running migrations.",
     ].join("\n"),
   );
