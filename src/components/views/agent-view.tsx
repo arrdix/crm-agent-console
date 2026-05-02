@@ -347,7 +347,7 @@ export function AgentView({ organization }: AgentViewProps) {
                       <h3 className="truncate text-xs font-semibold text-[var(--text)]">{template.title}</h3>
                       <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">{template.description}</p>
                     </div>
-                    <span className="shrink-0 rounded-md border border-red-500/25 bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-300">
+                    <span className="flex h-6 min-w-9 shrink-0 items-center justify-center rounded bg-[var(--error-soft)] text-[10px] font-extrabold text-[var(--error)]">
                       PDF
                     </span>
                   </div>

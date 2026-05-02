@@ -1,94 +1,94 @@
 /* eslint-disable @next/next/no-head-element, @next/next/no-img-element */
 
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 export interface OfferingData {
-  customer: {
-    name: string;
-    company: string;
-  };
-  meta: {
-    offerId: string;
-    date: string;
-    validUntil: string;
-  };
-  items: Array<{
-    id: string;
-    name: string;
-    quantity: number;
-    unitPrice: number;
-    imageUrl: string;
-  }>;
-  totalAmount: number;
-  notes: string;
+    customer: {
+        name: string
+        company: string
+    }
+    meta: {
+        offerId: string
+        date: string
+        validUntil: string
+    }
+    items: Array<{
+        id: string
+        name: string
+        quantity: number
+        unitPrice: number
+        imageUrl: string
+    }>
+    totalAmount: number
+    notes: string
 }
 
 interface OfferingTemplateProps {
-  data: OfferingData;
+    data: OfferingData
 }
 
 function publicAssetUrl(assetPath: string) {
-  return pathToFileURL(path.join(process.cwd(), "public", assetPath)).href;
+    return pathToFileURL(path.join(process.cwd(), 'public', assetPath)).href
 }
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(value)
 }
 
 function formatIndonesianDate(value: string) {
-  const date = new Date(value);
+    const date = new Date(value)
 
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
+    if (Number.isNaN(date.getTime())) {
+        return value
+    }
 
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(date);
+    return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    }).format(date)
 }
 
 function firstItemSummary(data: OfferingData) {
-  const firstItem = data.items[0];
+    const firstItem = data.items[0]
 
-  if (!firstItem) {
+    if (!firstItem) {
+        return {
+            name: 'Paket Akses Pintu Solution MG300',
+            subtitle: '2 Unit Sensor MG300 · Standalone, Tidak Memerlukan Komputer',
+            price: data.totalAmount,
+        }
+    }
+
     return {
-      name: "Paket Akses Pintu Solution MG300",
-      subtitle: "2 Unit Sensor MG300 · Standalone, Tidak Memerlukan Komputer",
-      price: data.totalAmount,
-    };
-  }
-
-  return {
-    name: firstItem.name,
-    subtitle: `${firstItem.quantity} Unit · ${firstItem.id}`,
-    price: firstItem.quantity * firstItem.unitPrice,
-  };
+        name: firstItem.name,
+        subtitle: `${firstItem.quantity} Unit · ${firstItem.id}`,
+        price: firstItem.quantity * firstItem.unitPrice,
+    }
 }
 
-function noteItems(notes: string) {
-  const parsedNotes = notes
-    .split(/\r?\n/)
-    .map((note) => note.trim())
-    .filter(Boolean);
+function noteItems(data: OfferingData) {
+    const parsedNotes = data.notes
+        .split(/\r?\n/)
+        .map((note) => note.trim())
+        .filter(Boolean)
 
-  if (parsedNotes.length > 0) {
-    return parsedNotes;
-  }
+    if (parsedNotes.length > 0) {
+        return parsedNotes
+    }
 
-  return [
-    "Harga berlaku sampai akhir bulan ini",
-    "Tidak termasuk pekerjaan sipil",
-    "Tidak termasuk penyediaan & pemasangan kabel LAN, kabel power, dan kabel protektor",
-    "Garansi 1 Tahun (tidak termasuk kaca sensor fingerprint & casing)",
-    "Harga belum termasuk PPN · Kami belum menerbitkan faktur PPN",
-  ];
+    return [
+        `Penawaran berlaku sampai ${formatIndonesianDate(data.meta.validUntil)}`,
+        'Tidak termasuk pekerjaan sipil',
+        'Tidak termasuk penyediaan & pemasangan kabel LAN, kabel power, dan kabel protektor',
+        'Garansi 1 Tahun (tidak termasuk kaca sensor fingerprint & casing)',
+        'Harga belum termasuk PPN · Kami belum menerbitkan faktur PPN',
+    ]
 }
 
 const styles = `
@@ -97,7 +97,7 @@ const styles = `
     font-style: normal;
     font-weight: 300 800;
     font-display: swap;
-    src: url("${publicAssetUrl("fonts/inter-latin.woff2")}") format("woff2");
+    src: url("${publicAssetUrl('fonts/inter-latin.woff2')}") format("woff2");
   }
 
   @font-face {
@@ -105,7 +105,7 @@ const styles = `
     font-style: normal;
     font-weight: 400 800;
     font-display: swap;
-    src: url("${publicAssetUrl("fonts/plus-jakarta-sans-latin.woff2")}") format("woff2");
+    src: url("${publicAssetUrl('fonts/plus-jakarta-sans-latin.woff2')}") format("woff2");
   }
 
   :root {
@@ -714,286 +714,307 @@ const styles = `
     color: var(--black);
     font-weight: 600;
   }
-`;
+`
 
 export function OfferingTemplate({ data }: OfferingTemplateProps) {
-  const productSummary = firstItemSummary(data);
-  const issuedDate = formatIndonesianDate(data.meta.date);
-  const notes = noteItems(data.notes);
+    const productSummary = firstItemSummary(data)
+    const issuedDate = formatIndonesianDate(data.meta.date)
+    const validUntilDate = formatIndonesianDate(data.meta.validUntil)
+    const notes = noteItems(data)
 
-  return (
-    <html lang="id">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Penawaran - Akses Kontrol Pintu | Zenith Technology</title>
-        <style>{styles}</style>
-      </head>
-      <body>
-        <div className="page">
-          <div className="doc-header">
-            <div className="header-top">
-              <img alt="Zenith Technology" className="logo-img" src={publicAssetUrl("pdf/zenith-logo.png")} />
-              <div className="doc-meta">
-                <strong>No. Surat :</strong> {data.meta.offerId}
-                <br />
-                <strong>Tanggal &nbsp;:</strong> {issuedDate}
-                <br />
-                <strong>Perihal &nbsp;&nbsp;:</strong> Penawaran Akses Kontrol Pintu
-              </div>
-            </div>
-          </div>
+    return (
+        <html lang="id">
+            <head>
+                <meta charSet="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <title>Penawaran - Akses Kontrol Pintu | Zenith Technology</title>
+                <style>{styles}</style>
+            </head>
+            <body>
+                <div className="page">
+                    <div className="doc-header">
+                        <div className="header-top">
+                            <img
+                                alt="Zenith Technology"
+                                className="logo-img"
+                                src={publicAssetUrl('pdf/zenith-logo.png')}
+                            />
+                            <div className="doc-meta">
+                                <strong>No. Surat :</strong> {data.meta.offerId}
+                                <br />
+                                <strong>Tanggal &nbsp;:</strong> {issuedDate}
+                                <br />
+                                <strong>Berlaku s.d. :</strong> {validUntilDate}
+                                <br />
+                                <strong>Perihal &nbsp;&nbsp;:</strong> Penawaran Akses Kontrol Pintu
+                            </div>
+                        </div>
+                    </div>
 
-          <div className="hero-strip">
-            <div>
-              <div className="perihal-label">Surat Penawaran</div>
-              <h1>Solusi Akses Kontrol Pintu - {productSummary.name}</h1>
-            </div>
-            <div className="doc-no-badge">
-              <div className="label">No. Surat</div>
-              <div className="val">{data.meta.offerId}</div>
-            </div>
-          </div>
+                    <div className="hero-strip">
+                        <div>
+                            <div className="perihal-label">Surat Penawaran</div>
+                            <h1>Solusi Akses Kontrol Pintu - {productSummary.name}</h1>
+                        </div>
+                        <div className="doc-no-badge">
+                            <div className="label">No. Surat</div>
+                            <div className="val">{data.meta.offerId}</div>
+                        </div>
+                    </div>
 
-          <div className="doc-body">
-            <div className="sec-label" style={{ marginTop: "22px" }}>
-              <h2>Kepada Yth.</h2>
-              <div className="sec-line" />
-            </div>
-            <div className="to-block">
-              <table>
-                <tbody>
-                  <tr>
-                    <td>Kepada</td>
-                    <td className="to-name-val">{data.customer.name}</td>
-                  </tr>
-                  <tr>
-                    <td>Alamat</td>
-                    <td>{data.customer.company || "-"}</td>
-                  </tr>
-                  <tr>
-                    <td>Telepon</td>
-                    <td>-</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div className="greeting-text">
-              <p>Dengan hormat,</p>
-              <p>
-                Pada kesempatan yang baik ini, kami dari <strong>Zenith Technology</strong> ingin menyampaikan penawaran
-                solusi akses kontrol pintu yang kami rasa sesuai dengan kebutuhan Bapak/Ibu. Kami telah memilihkan
-                produk terbaik berdasarkan rekomendasi tim teknis kami, mempertimbangkan kemudahan penggunaan,
-                keandalan, serta nilai investasi yang tepat.
-              </p>
-              <p>Berikut kami sampaikan detail produk dan layanan yang kami tawarkan:</p>
-            </div>
+                    <div className="doc-body">
+                        <div className="sec-label" style={{ marginTop: '22px' }}>
+                            <h2>Kepada Yth.</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <div className="to-block">
+                            <table>
+                                <tbody>
+                                    <tr>
+                                        <td>Kepada</td>
+                                        <td className="to-name-val">{data.customer.name}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Perusahaan</td>
+                                        <td>{data.customer.company || '-'}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Telepon</td>
+                                        <td>-</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="greeting-text">
+                            <p>Dengan hormat,</p>
+                            <p>
+                                Pada kesempatan yang baik ini, kami dari{' '}
+                                <strong>Zenith Technology</strong> ingin menyampaikan penawaran
+                                solusi akses kontrol pintu yang kami rasa sesuai dengan kebutuhan
+                                Bapak/Ibu. Kami telah memilihkan produk terbaik berdasarkan
+                                rekomendasi tim teknis kami, mempertimbangkan kemudahan penggunaan,
+                                keandalan, serta nilai investasi yang tepat.
+                            </p>
+                            <p>
+                                Berikut kami sampaikan detail produk dan layanan yang kami tawarkan:
+                            </p>
+                        </div>
 
-            <div className="sec-label">
-              <h2>1. Paket Produk</h2>
-              <div className="sec-line" />
-            </div>
-            <div className="product-card avoid-break">
-              <div className="product-card-header">
-                <div>
-                  <div className="pname">{productSummary.name}</div>
-                  <div className="psub">{productSummary.subtitle}</div>
+                        {/* <div className="sec-label">
+                            <h2>1. Paket Produk</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <div className="product-card avoid-break">
+                            <div className="product-card-header">
+                                <div>
+                                    <div className="pname">{productSummary.name}</div>
+                                    <div className="psub">{productSummary.subtitle}</div>
+                                </div>
+                                <div className="pprice">
+                                    <div className="pl">Harga</div>
+                                    <div className="pv">{formatCurrency(productSummary.price)}</div>
+                                </div>
+                            </div>
+                            <div className="product-card-body">
+                                <div>
+                                    <div className="sub-title">Yang Didapat</div>
+                                    <ul className="dot-list">
+                                        {data.items.map((item) => (
+                                            <li key={item.id}>
+                                                {item.name} - {item.quantity} Unit
+                                            </li>
+                                        ))}
+                                        <li>Kabel UTP 10 Meter (sudah termasuk)</li>
+                                        <li>Magnetic Lock / Electric Bolt - 1 Unit</li>
+                                        <li>Bracket ZL-180 / ST-700 - 1 Unit</li>
+                                        <li>Power Supply - 1 Unit</li>
+                                        <li>Exit Button (plastik) - 1 Unit</li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <div className="sub-title">Metode Akses</div>
+                                    <ul className="dot-list">
+                                        <li>Kartu saja</li>
+                                        <li>PIN saja</li>
+                                        <li>Kombinasi Kartu + PIN</li>
+                                    </ul>
+                                    <div style={{ marginTop: '14px' }}>
+                                        <div className="sub-title">Kompatibilitas</div>
+                                        <ul className="dot-list">
+                                            <li>EM Card atau kartu kompatibel EM</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div className="spec-tbl-wrap">
+                                    <div className="sub-title" style={{ marginBottom: '8px' }}>
+                                        Spesifikasi Teknis
+                                    </div>
+                                    <table className="spec-tbl">
+                                        <tbody>
+                                            <tr>
+                                                <td>Tipe Sistem</td>
+                                                <td>Standalone (tanpa komputer)</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Relay Output</td>
+                                                <td>1 Relay, 12V</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Frekuensi Reader</td>
+                                                <td>125 KHz (Proximity)</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Kapasitas Pengguna</td>
+                                                <td>1.000 Kartu</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Waktu Respons</td>
+                                                <td>&lt;= 1 detik</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Jarak Baca Kartu</td>
+                                                <td>5 - 15 cm</td>
+                                            </tr>
+                                            <tr>
+                                                <td>Dimensi Unit</td>
+                                                <td>120 x 78 x 22 mm</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div> */}
+
+                        {/* <div className="sec-label">
+                            <h2>2. Jasa Instalasi &amp; Pelatihan</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <div className="install-row avoid-break">
+                            <div>
+                                <div className="iname">
+                                    Instalasi Akses Pintu + Pelatihan Penggunaan
+                                </div>
+                                <ul className="dot-list">
+                                    <li>
+                                        Jasa instalasi akses pintu drop-bolt / magnet untuk 1 daun
+                                        pintu
+                                    </li>
+                                    <li>Biaya sudah termasuk transport dan akomodasi</li>
+                                    <li>Pelatihan penggunaan sistem untuk pengguna</li>
+                                </ul>
+                            </div>
+                            <div className="iprice">
+                                <div className="pl">Biaya Jasa</div>
+                                <div className="pv">Rp 675.000</div>
+                            </div>
+                        </div> */}
+
+                        <div className="sec-label">
+                            <h2>Ringkasan Harga</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <table className="total-tbl avoid-break">
+                            <thead>
+                                <tr>
+                                    <th>Deskripsi</th>
+                                    <th>Harga Satuan</th>
+                                    <th>Qty</th>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {data.items.map((item) => (
+                                    <tr key={item.id}>
+                                        <td>
+                                            <div className="row-title">{item.name}</div>
+                                            <div className="row-subtitle">{item.id}</div>
+                                        </td>
+                                        <td>{formatCurrency(item.unitPrice)}</td>
+                                        <td>{item.quantity}</td>
+                                        <td className="row-title">
+                                            {formatCurrency(item.quantity * item.unitPrice)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colSpan={3}>Total</td>
+                                    <td>{formatCurrency(data.totalAmount)}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+
+                        <div className="sec-label">
+                            <h2>Catatan &amp; Ketentuan</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <div className="notes-grid avoid-break">
+                            {notes.map((note) => (
+                                <div className="note-item" key={note}>
+                                    {note}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="sec-label">
+                            <h2>Informasi Pembayaran</h2>
+                            <div className="sec-line" />
+                        </div>
+                        <div className="payment-box avoid-break">
+                            <div className="payment-bank">
+                                <div className="bank-label">Rekening Tujuan</div>
+                                <div className="bank-name">Bank BCA</div>
+                                <div className="acc-num">8681410864</div>
+                                <div className="acc-name">a.n. Nadia Shintia Dunggio</div>
+                            </div>
+                            <div className="pay-sep" />
+                            <div className="pay-terms">
+                                <div className="pt-title">Ketentuan Pembayaran</div>
+                                <ul>
+                                    <li>
+                                        <strong>100% di muka</strong> untuk produk & biaya jasa
+                                        instalasi
+                                    </li>
+                                    <li>Pelunasan barang sebelum atau saat pengiriman</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div className="closing-block avoid-break">
+                            <div className="closing-text">
+                                <p>
+                                    Demikianlah penawaran ini kami sampaikan. Apabila Bapak/Ibu
+                                    memiliki pertanyaan atau membutuhkan informasi lebih lanjut,
+                                    kami dengan senang hati siap membantu.
+                                </p>
+                                <p>Terima kasih atas kepercayaan Bapak/Ibu kepada kami.</p>
+                                <div className="contact-mini">
+                                    <a href="mailto:zenithtech013@gmail.com">
+                                        zenithtech013@gmail.com
+                                    </a>
+                                    <a href="https://wa.me/6281284606920">
+                                        +62 812-8460-6920 (WhatsApp)
+                                    </a>
+                                </div>
+                            </div>
+                            <div className="signer">
+                                <div className="city-date">Jakarta, {issuedDate}</div>
+                                <div className="role-title">Hormat Saya,</div>
+                                <div className="sig-name">Asyrofi</div>
+                                <div className="sig-title">Sales &amp; Marketing Officer</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="doc-footer">
+                        <div>
+                            <span>Zenith Technology</span> · Solusi Teknologi Keamanan Terpercaya
+                        </div>
+                        <div>zenithtech013@gmail.com · +62 812-8460-6920</div>
+                    </div>
                 </div>
-                <div className="pprice">
-                  <div className="pl">Harga</div>
-                  <div className="pv">{formatCurrency(productSummary.price)}</div>
-                </div>
-              </div>
-              <div className="product-card-body">
-                <div>
-                  <div className="sub-title">Yang Didapat</div>
-                  <ul className="dot-list">
-                    {data.items.map((item) => (
-                      <li key={item.id}>
-                        {item.name} - {item.quantity} Unit
-                      </li>
-                    ))}
-                    <li>Kabel UTP 10 Meter (sudah termasuk)</li>
-                    <li>Magnetic Lock / Electric Bolt - 1 Unit</li>
-                    <li>Bracket ZL-180 / ST-700 - 1 Unit</li>
-                    <li>Power Supply - 1 Unit</li>
-                    <li>Exit Button (plastik) - 1 Unit</li>
-                  </ul>
-                </div>
-                <div>
-                  <div className="sub-title">Metode Akses</div>
-                  <ul className="dot-list">
-                    <li>Kartu saja</li>
-                    <li>PIN saja</li>
-                    <li>Kombinasi Kartu + PIN</li>
-                  </ul>
-                  <div style={{ marginTop: "14px" }}>
-                    <div className="sub-title">Kompatibilitas</div>
-                    <ul className="dot-list">
-                      <li>EM Card atau kartu kompatibel EM</li>
-                    </ul>
-                  </div>
-                </div>
-                <div className="spec-tbl-wrap">
-                  <div className="sub-title" style={{ marginBottom: "8px" }}>
-                    Spesifikasi Teknis
-                  </div>
-                  <table className="spec-tbl">
-                    <tbody>
-                      <tr>
-                        <td>Tipe Sistem</td>
-                        <td>Standalone (tanpa komputer)</td>
-                      </tr>
-                      <tr>
-                        <td>Relay Output</td>
-                        <td>1 Relay, 12V</td>
-                      </tr>
-                      <tr>
-                        <td>Frekuensi Reader</td>
-                        <td>125 KHz (Proximity)</td>
-                      </tr>
-                      <tr>
-                        <td>Kapasitas Pengguna</td>
-                        <td>1.000 Kartu</td>
-                      </tr>
-                      <tr>
-                        <td>Waktu Respons</td>
-                        <td>&lt;= 1 detik</td>
-                      </tr>
-                      <tr>
-                        <td>Jarak Baca Kartu</td>
-                        <td>5 - 15 cm</td>
-                      </tr>
-                      <tr>
-                        <td>Dimensi Unit</td>
-                        <td>120 x 78 x 22 mm</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            <div className="sec-label">
-              <h2>2. Jasa Instalasi &amp; Pelatihan</h2>
-              <div className="sec-line" />
-            </div>
-            <div className="install-row avoid-break">
-              <div>
-                <div className="iname">Instalasi Akses Pintu + Pelatihan Penggunaan</div>
-                <ul className="dot-list">
-                  <li>Jasa instalasi akses pintu drop-bolt / magnet untuk 1 daun pintu</li>
-                  <li>Biaya sudah termasuk transport dan akomodasi</li>
-                  <li>Pelatihan penggunaan sistem untuk pengguna</li>
-                </ul>
-              </div>
-              <div className="iprice">
-                <div className="pl">Biaya Jasa</div>
-                <div className="pv">Rp 675.000</div>
-              </div>
-            </div>
-
-            <div className="sec-label">
-              <h2>Ringkasan Harga</h2>
-              <div className="sec-line" />
-            </div>
-            <table className="total-tbl avoid-break">
-              <thead>
-                <tr>
-                  <th>Deskripsi</th>
-                  <th>Harga Satuan</th>
-                  <th>Qty</th>
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="row-title">{item.name}</div>
-                      <div className="row-subtitle">{item.id}</div>
-                    </td>
-                    <td>{formatCurrency(item.unitPrice)}</td>
-                    <td>{item.quantity}</td>
-                    <td className="row-title">{formatCurrency(item.quantity * item.unitPrice)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3}>Total</td>
-                  <td>{formatCurrency(data.totalAmount)}</td>
-                </tr>
-              </tfoot>
-            </table>
-
-            <div className="sec-label">
-              <h2>Catatan &amp; Ketentuan</h2>
-              <div className="sec-line" />
-            </div>
-            <div className="notes-grid avoid-break">
-              {notes.map((note) => (
-                <div className="note-item" key={note}>
-                  {note}
-                </div>
-              ))}
-            </div>
-
-            <div className="sec-label">
-              <h2>Informasi Pembayaran</h2>
-              <div className="sec-line" />
-            </div>
-            <div className="payment-box avoid-break">
-              <div className="payment-bank">
-                <div className="bank-label">Rekening Tujuan</div>
-                <div className="bank-name">Bank BCA</div>
-                <div className="acc-num">8681410864</div>
-                <div className="acc-name">a.n. Nadia Shintia Dunggio</div>
-              </div>
-              <div className="pay-sep" />
-              <div className="pay-terms">
-                <div className="pt-title">Ketentuan Pembayaran</div>
-                <ul>
-                  <li>
-                    <strong>DP 50%</strong> dari total harga barang setelah konfirmasi order
-                  </li>
-                  <li>
-                    <strong>100% di muka</strong> untuk biaya jasa instalasi
-                  </li>
-                  <li>Pelunasan barang sebelum atau saat pengiriman</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="closing-block avoid-break">
-              <div className="closing-text">
-                <p>
-                  Demikianlah penawaran ini kami sampaikan. Apabila Bapak/Ibu memiliki pertanyaan atau membutuhkan
-                  informasi lebih lanjut, kami dengan senang hati siap membantu.
-                </p>
-                <p>Terima kasih atas kepercayaan Bapak/Ibu kepada kami.</p>
-                <div className="contact-mini">
-                  <a href="mailto:zenithtech013@gmail.com">zenithtech013@gmail.com</a>
-                  <a href="https://wa.me/6281284606920">+62 812-8460-6920 (WhatsApp)</a>
-                </div>
-              </div>
-              <div className="signer">
-                <div className="city-date">Jakarta, {issuedDate}</div>
-                <div className="role-title">Hormat Saya,</div>
-                <div className="sig-name">Asyrofi</div>
-                <div className="sig-title">Sales &amp; Marketing Officer</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="doc-footer">
-            <div>
-              <span>Zenith Technology</span> · Solusi Teknologi Keamanan Terpercaya
-            </div>
-            <div>zenithtech013@gmail.com · +62 812-8460-6920</div>
-          </div>
-        </div>
-      </body>
-    </html>
-  );
+            </body>
+        </html>
+    )
 }
