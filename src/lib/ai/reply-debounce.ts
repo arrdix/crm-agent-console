@@ -43,6 +43,14 @@ function summarizeError(error: unknown) {
   return message.length > 500 ? `${message.slice(0, 499)}…` : message;
 }
 
+function normalizeTimestamp(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value);
+}
+
+function normalizeNullableTimestamp(value: Date | string | null): Date | null {
+  return value ? normalizeTimestamp(value) : null;
+}
+
 async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<PendingReplyBatch | null> {
   const db = requireDb();
   const [organization] = await db
@@ -215,7 +223,17 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
       telegram_reply_jobs.processed_until as "processedUntil"
   `);
 
-  return rows[0] ?? null;
+  const row = rows[0];
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    ...row,
+    lockedAt: normalizeTimestamp(row.lockedAt),
+    processedUntil: normalizeNullableTimestamp(row.processedUntil),
+  };
 }
 
 async function finishTelegramReplyJob(job: TelegramReplyJobClaim, status: "succeeded" | "failed", errorSummary?: string) {
