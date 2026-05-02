@@ -177,16 +177,23 @@ export async function enqueueTelegramReplyJob(input: {
 export async function markStaleTelegramReplyJobsFailed() {
   const staleBefore = new Date(Date.now() - TELEGRAM_REPLY_JOB_STALE_MS);
 
-  await requireDb()
-    .update(telegramReplyJobs)
-    .set({
-      status: "failed",
-      lockedAt: null,
-      lockedBy: null,
-      lastErrorSummary: "Reply job exceeded the processing timeout.",
-      updatedAt: sql`now()`,
-    })
-    .where(and(eq(telegramReplyJobs.status, "processing"), lte(telegramReplyJobs.lockedAt, staleBefore)));
+  await requireDb().execute(sql`
+    update telegram_reply_jobs
+    set
+      status = case
+        when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
+        else 'failed'::telegram_reply_job_status
+      end,
+      locked_at = null,
+      locked_by = null,
+      last_error_summary = case
+        when version > coalesce(locked_version, 0) then null
+        else 'Reply job exceeded the processing timeout.'
+      end,
+      updated_at = now()
+    where status = 'processing'
+      and locked_at <= ${staleBefore}
+  `);
 }
 
 export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim | null> {
@@ -195,7 +202,13 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
     with candidate as (
       select id
       from telegram_reply_jobs
-      where status = 'pending'
+      where (
+          status = 'pending'
+          or (
+            status = 'failed'
+            and version > coalesce(locked_version, 0)
+          )
+        )
         and run_after <= now()
       order by run_after asc, created_at asc
       for update skip locked
