@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
-import { APP_BASE_URL } from "@/lib/app-config";
+import { getAppBaseUrl } from "@/lib/app-config";
 import { getOwnedOrganization, requireCurrentUser } from "@/lib/current-company";
 import { recordIntegrationHealthEvent } from "@/lib/integration-health";
 import { setTelegramWebhook } from "@/lib/telegram";
@@ -31,7 +31,7 @@ function formValue(formData: FormData, key: string) {
 }
 
 function buildTelegramWebhookUrl() {
-  const appBaseUrl = APP_BASE_URL.trim().replace(/\/+$/, "");
+  const appBaseUrl = getAppBaseUrl();
 
   if (!appBaseUrl) {
     return null;
