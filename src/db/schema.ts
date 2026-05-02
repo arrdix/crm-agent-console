@@ -14,6 +14,11 @@ import {
   vector,
   varchar,
 } from "drizzle-orm/pg-core";
+import {
+  defaultAgentBrandVoice,
+  defaultAgentConversationRules,
+  defaultAgentReplyInstructions,
+} from "@/lib/agent-defaults";
 import type { QualificationSummary } from "@/lib/qualification";
 
 export const messageSenderEnum = pgEnum("message_sender", ["ai", "user", "human"]);
@@ -55,15 +60,13 @@ export const organizations = pgTable("organizations", {
   geminiApiKey: text("gemini_api_key").notNull(),
   telegramWebhookSecret: text("telegram_webhook_secret").notNull(),
   isAgentOnline: boolean("is_agent_online").notNull().default(true),
-  brandVoice: text("brand_voice").notNull().default("Helpful, concise, and consultative."),
+  brandVoice: text("brand_voice").notNull().default(defaultAgentBrandVoice),
   replyInstructions: text("reply_instructions")
     .notNull()
-    .default("Reply naturally, keep it concise, and ask one useful next question when appropriate."),
+    .default(defaultAgentReplyInstructions),
   conversationRules: text("conversation_rules")
     .notNull()
-    .default(
-      "Answer directly when the user asks a clear question. Ask one follow-up question when required information is missing. Do not ask multiple questions at once.",
-    ),
+    .default(defaultAgentConversationRules),
   defaultLanguage: varchar("default_language", { length: 40 }).notNull().default("Indonesian"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

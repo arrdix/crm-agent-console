@@ -16,6 +16,7 @@ import {
     ShieldCheck,
     UserRound,
 } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -120,11 +121,20 @@ function StateIcon({ state }: { state: QualificationPillarState }) {
 }
 
 export function InboxView({ conversations }: InboxViewProps) {
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const [selectedChatId, setSelectedChatId] = useState<string | null>(
         conversations[0]?.id ?? null,
     )
+    const conversationParam = searchParams.get('conversation')
+    const validConversationParam =
+        conversationParam && conversations.some((conversation) => conversation.id === conversationParam)
+            ? conversationParam
+            : null
     const chat =
-        conversations.find((conversation) => conversation.id === selectedChatId) ?? conversations[0]
+        conversations.find(
+            (conversation) => conversation.id === (validConversationParam ?? selectedChatId),
+        ) ?? conversations[0]
     const clientInitials = chat ? getInitials(chat.name) : ''
     const qualificationScore = chat ? Math.max(0, Math.min(100, chat.qualificationScore)) : 0
     const headerContactLine = chat ? chat.phone || `Telegram ${chat.telegramUserId}` : ''
@@ -159,6 +169,9 @@ export function InboxView({ conversations }: InboxViewProps) {
                             onClick={() => {
                                 actionLog()
                                 setSelectedChatId(item.id)
+                                router.replace(`/inbox?conversation=${encodeURIComponent(item.id)}`, {
+                                    scroll: false,
+                                })
                             }}
                             className={cn(
                                 'mb-1 block w-full rounded-lg border p-3 text-left transition',

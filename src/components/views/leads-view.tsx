@@ -1,6 +1,7 @@
 'use client'
 
 import { Download, FileText, Filter, X } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -288,12 +289,18 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
 
 export function LeadsView({ data }: { data: LeadListResult }) {
     const { leads } = data
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const [selectedLeadId, setSelectedLeadId] = useState<string | undefined>(leads[0]?.id)
     const [activeTab, setActiveTab] = useState('All Leads')
     const tabs = useMemo(() => buildTabs(leads), [leads])
-    const activeTabData = tabs.find((tab) => tab.label === activeTab) ?? tabs[0]
+    const leadParam = searchParams.get('lead')
+    const validLeadParam = leadParam && leads.some((lead) => lead.id === leadParam) ? leadParam : null
+    const effectiveSelectedLeadId = validLeadParam ?? selectedLeadId
+    const effectiveActiveTab = validLeadParam ? 'All Leads' : activeTab
+    const activeTabData = tabs.find((tab) => tab.label === effectiveActiveTab) ?? tabs[0]
     const filteredLeads = activeTabData ? leads.filter(activeTabData.predicate) : leads
-    const selectedLead = leads.find((lead) => lead.id === selectedLeadId)
+    const selectedLead = leads.find((lead) => lead.id === effectiveSelectedLeadId)
 
     return (
         <div
@@ -335,7 +342,16 @@ export function LeadsView({ data }: { data: LeadListResult }) {
                     </div>
                 </div>
 
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
+                <Tabs
+                    value={effectiveActiveTab}
+                    onValueChange={(value) => {
+                        setActiveTab(value)
+                        if (validLeadParam) {
+                            router.replace('/leads', { scroll: false })
+                        }
+                    }}
+                    className="mb-6"
+                >
                     <TabsList>
                         {tabs.map((tab) => (
                             <TabsTrigger
@@ -362,6 +378,9 @@ export function LeadsView({ data }: { data: LeadListResult }) {
                                 onSelect={() => {
                                     actionLog()
                                     setSelectedLeadId(lead.id)
+                                    router.replace(`/leads?lead=${encodeURIComponent(lead.id)}`, {
+                                        scroll: false,
+                                    })
                                 }}
                             />
                         ))}
@@ -377,7 +396,13 @@ export function LeadsView({ data }: { data: LeadListResult }) {
             </section>
 
             {selectedLead ? (
-                <DetailRail lead={selectedLead} onClose={() => setSelectedLeadId(undefined)} />
+                <DetailRail
+                    lead={selectedLead}
+                    onClose={() => {
+                        setSelectedLeadId(undefined)
+                        router.replace('/leads', { scroll: false })
+                    }}
+                />
             ) : null}
         </div>
     )

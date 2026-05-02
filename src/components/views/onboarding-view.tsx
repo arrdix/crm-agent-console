@@ -13,6 +13,11 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  defaultAgentBrandVoice,
+  defaultAgentConversationRules,
+  defaultAgentReplyInstructions,
+} from "@/lib/agent-defaults";
 
 type OnboardingViewProps = {
   userName: string;
@@ -70,10 +75,9 @@ const steps: Step[] = [
 const defaults: Record<FieldName, string> = {
   name: "",
   defaultLanguage: "Indonesian",
-  brandVoice: "Helpful, concise, and consultative.",
-  replyInstructions: "Reply naturally, keep it concise, and ask one useful next question when appropriate.",
-  conversationRules:
-    "Answer directly when the user asks a clear question. Ask one follow-up question when required information is missing. Do not ask multiple questions at once.",
+  brandVoice: defaultAgentBrandVoice,
+  replyInstructions: defaultAgentReplyInstructions,
+  conversationRules: defaultAgentConversationRules,
   geminiApiKey: "",
   telegramBotToken: "",
   telegramWebhookSecret: "",

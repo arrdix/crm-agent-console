@@ -2,7 +2,7 @@
 
 import { FileUp, UploadCloud } from 'lucide-react'
 import { useActionState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
     uploadKnowledgeFile,
     type UploadKnowledgeState,
@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { SectionHeader } from '@/components/ui/section-header'
 import type { organizations } from '@/db/schema'
 import type { KnowledgeSourceSummary } from '@/lib/knowledge-vault'
+import { actionLog, cn } from '@/lib/utils'
 
 const initialUploadState: UploadKnowledgeState = {
     status: 'idle',
@@ -47,6 +48,7 @@ function getSourceSize(chunks: number) {
 
 export function VaultView({ organization, sources }: VaultViewProps) {
     const router = useRouter()
+    const searchParams = useSearchParams()
     const formRef = useRef<HTMLFormElement>(null)
     const [uploadState, formAction, isUploading] = useActionState(
         uploadKnowledgeFile,
@@ -60,6 +62,7 @@ export function VaultView({ organization, sources }: VaultViewProps) {
         status: source.status,
         progress: 100,
     }))
+    const selectedSourceName = searchParams.get('source')
 
     useEffect(() => {
         if (uploadState.status === 'success') {
@@ -130,9 +133,22 @@ export function VaultView({ organization, sources }: VaultViewProps) {
                                         const isIndexed = source.status === 'indexed'
                                         const isQueued = source.status === 'queued'
                                         return (
-                                            <div
+                                            <button
                                                 key={source.name}
-                                                className="rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-3"
+                                                type="button"
+                                                onClick={() => {
+                                                    actionLog()
+                                                    router.replace(
+                                                        `/vault?source=${encodeURIComponent(source.name)}`,
+                                                        { scroll: false },
+                                                    )
+                                                }}
+                                                className={cn(
+                                                    'w-full rounded-md border bg-[var(--surface-raised)] px-3 py-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]',
+                                                    selectedSourceName === source.name
+                                                        ? 'border-[var(--accent-border)] shadow-[0_0_0_1px_var(--accent-border)]'
+                                                        : 'border-[var(--border)]',
+                                                )}
                                             >
                                                 <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3">
                                                     <div className="flex min-w-0 items-start gap-3">
@@ -185,7 +201,7 @@ export function VaultView({ organization, sources }: VaultViewProps) {
                                                         </div>
                                                     </div>
                                                 ) : null}
-                                            </div>
+                                            </button>
                                         )
                                     })
                                 ) : (

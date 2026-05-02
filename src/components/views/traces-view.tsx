@@ -2,6 +2,7 @@
 
 import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Timer } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,8 +97,12 @@ function MetadataBlock({ metadata }: { metadata: Record<string, unknown> }) {
 }
 
 export function TracesView({ runs }: TracesViewProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [selectedRunId, setSelectedRunId] = useState(runs[0]?.id ?? null);
-  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
+  const runParam = searchParams.get("run");
+  const validRunParam = runParam && runs.some((run) => run.id === runParam) ? runParam : null;
+  const selectedRun = runs.find((run) => run.id === (validRunParam ?? selectedRunId)) ?? runs[0];
 
   if (!selectedRun) {
     return (
@@ -125,6 +130,7 @@ export function TracesView({ runs }: TracesViewProps) {
               onClick={() => {
                 actionLog();
                 setSelectedRunId(run.id);
+                router.replace(`/traces?run=${encodeURIComponent(run.id)}`, { scroll: false });
               }}
               className={cn(
                 "block w-full rounded-md border p-3 text-left",

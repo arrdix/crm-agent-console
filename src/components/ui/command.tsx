@@ -93,7 +93,7 @@ export function CommandItem({
         <CommandPrimitive.Item
             data-slot="command-item"
             className={cn(
-                'relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-xs outline-none transition-colors data-[disabled=true]:pointer-events-none data-[selected=true]:bg-[var(--surface-raised)] data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0',
+                'relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-xs outline-none transition-colors data-[disabled=true]:pointer-events-none data-[selected=true]:bg-[var(--surface-raised)] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0',
                 className,
             )}
             {...props}

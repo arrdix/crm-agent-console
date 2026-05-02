@@ -1,9 +1,8 @@
 'use client'
 
 import Link, { useLinkStatus } from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import {
-    Bell,
     Building2,
     Check,
     ChevronsUpDown,
@@ -25,7 +24,15 @@ import {
     CommandInput,
     CommandItem,
     CommandList,
+    CommandSeparator,
 } from '@/components/ui/command'
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PulseDot } from '@/components/ui/pulse-dot'
 import { ToastProvider } from '@/components/ui/toast-provider'
@@ -59,6 +66,25 @@ type PendingNavigation = {
     href: string
     fromPathname: string
 }
+
+type GlobalSearchResult = {
+    id: string
+    type: 'page' | 'lead' | 'conversation' | 'knowledge' | 'trace'
+    group: 'Pages' | 'Leads' | 'Conversations' | 'Knowledge Sources' | 'Pipeline Traces'
+    title: string
+    subtitle: string
+    href: string
+    keywords: string[]
+    status?: string
+}
+
+const searchGroupOrder: GlobalSearchResult['group'][] = [
+    'Pages',
+    'Leads',
+    'Conversations',
+    'Knowledge Sources',
+    'Pipeline Traces',
+]
 
 function initialsForUser(name: string | null | undefined, email: string | null | undefined) {
     const source = name?.trim() || email?.trim() || 'User'
@@ -207,6 +233,167 @@ function CompanySwitcher({
                 </PopoverContent>
             </Popover>
         </form>
+    )
+}
+
+function GlobalSearchButton() {
+    const router = useRouter()
+    const [open, setOpen] = useState(false)
+    const [query, setQuery] = useState('')
+    const [results, setResults] = useState<GlobalSearchResult[]>([])
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    useEffect(() => {
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.isComposing) {
+                return
+            }
+
+            if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault()
+                setOpen(true)
+            }
+        }
+
+        window.addEventListener('keydown', onKeyDown)
+        return () => {
+            window.removeEventListener('keydown', onKeyDown)
+        }
+    }, [])
+
+    useEffect(() => {
+        if (!open) {
+            return
+        }
+
+        const controller = new AbortController()
+        const timeoutId = window.setTimeout(() => {
+            setLoading(true)
+            setError(null)
+
+            fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+            })
+                .then((response) => {
+                    if (!response.ok) {
+                        throw new Error('Search failed.')
+                    }
+
+                    return response.json() as Promise<{ results?: GlobalSearchResult[] }>
+                })
+                .then((data) => {
+                    setResults(Array.isArray(data.results) ? data.results : [])
+                })
+                .catch((fetchError) => {
+                    if (fetchError instanceof DOMException && fetchError.name === 'AbortError') {
+                        return
+                    }
+
+                    setResults([])
+                    setError('Search is unavailable right now.')
+                })
+                .finally(() => {
+                    if (!controller.signal.aborted) {
+                        setLoading(false)
+                    }
+                })
+        }, 200)
+
+        return () => {
+            controller.abort()
+            window.clearTimeout(timeoutId)
+        }
+    }, [open, query])
+
+    function selectResult(result: GlobalSearchResult) {
+        actionLog()
+        setOpen(false)
+        router.push(result.href)
+    }
+
+    const groupedResults = searchGroupOrder
+        .map((group) => ({
+            group,
+            results: results.filter((result) => result.group === group),
+        }))
+        .filter((group) => group.results.length > 0)
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <Button
+                variant="icon"
+                onClick={() => {
+                    actionLog()
+                    setOpen(true)
+                }}
+                icon={<Search className="size-3.5" />}
+                className="size-auto p-1.5"
+                aria-label="Search"
+                title="Search (Cmd/Ctrl+K)"
+            />
+            <DialogContent className="max-w-xl p-0">
+                <DialogHeader className="sr-only">
+                    <DialogTitle>Search Aura</DialogTitle>
+                    <DialogDescription>
+                        Search pages, leads, conversations, knowledge sources, and pipeline traces.
+                    </DialogDescription>
+                </DialogHeader>
+                <Command shouldFilter={false}>
+                    <CommandInput
+                        autoFocus
+                        value={query}
+                        onValueChange={setQuery}
+                        placeholder="Search Aura..."
+                    />
+                    <CommandList className="max-h-[420px]">
+                        {loading ? (
+                            <div className="flex items-center gap-2 px-3 py-3 text-xs text-[var(--text-muted)]">
+                                <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                                Searching...
+                            </div>
+                        ) : null}
+                        {error ? (
+                            <div className="px-3 py-3 text-xs text-[var(--error)]">{error}</div>
+                        ) : null}
+                        {!loading && !error && groupedResults.length === 0 ? (
+                            <CommandEmpty>No results found.</CommandEmpty>
+                        ) : null}
+                        {groupedResults.map((group, index) => (
+                            <div key={group.group}>
+                                {index > 0 ? <CommandSeparator className="my-1 h-px bg-[var(--border)]" /> : null}
+                                <CommandGroup heading={group.group}>
+                                    {group.results.map((result) => (
+                                        <CommandItem
+                                            key={result.id}
+                                            value={`${result.title} ${result.subtitle} ${result.keywords.join(' ')}`}
+                                            onSelect={() => selectResult(result)}
+                                            className="items-start py-2"
+                                        >
+                                            <Search className="mt-0.5 size-3.5 text-[var(--text-subtle)]" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate font-semibold text-[var(--text)]">
+                                                    {result.title}
+                                                </span>
+                                                <span className="mt-0.5 block truncate text-[12px] text-[var(--text-muted)]">
+                                                    {result.subtitle}
+                                                </span>
+                                            </span>
+                                            {result.status ? (
+                                                <span className="rounded bg-[var(--surface-raised)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--text-subtle)]">
+                                                    {result.status}
+                                                </span>
+                                            ) : null}
+                                        </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                            </div>
+                        ))}
+                    </CommandList>
+                </Command>
+            </DialogContent>
+        </Dialog>
     )
 }
 
@@ -429,20 +616,8 @@ export function DashboardShell({
                                     organizations={organizationOptions}
                                 />
                             ) : null}
-                            <Button
-                                variant="icon"
-                                onClick={actionLog}
-                                icon={<Bell className="size-3.5" />}
-                                className="size-auto p-1.5"
-                                aria-label="Notifications"
-                            />
-                            <Button
-                                variant="icon"
-                                onClick={actionLog}
-                                icon={<Search className="size-3.5" />}
-                                className="size-auto p-1.5"
-                                aria-label="Search"
-                            />
+                            {/* TODO: Implement the alert/notification header control when notifications are ready. */}
+                            <GlobalSearchButton />
                             <ThemeSettingsPopover />
                         </div>
                     </header>

@@ -1,0 +1,5 @@
+ALTER TABLE "organizations" ALTER COLUMN "brand_voice" SET DEFAULT 'Santai, professional, dan solutif.';--> statement-breakpoint
+ALTER TABLE "organizations" ALTER COLUMN "reply_instructions" SET DEFAULT 'Tulis pesan maksimal 1-2 kalimat pendek saja. Gunakan bahasa chat (ready, baik, kak). Sebut ''kak'' maksimal 1 kali dalam satu balasan agar tidak repetitif. Jangan pernah gunakan tanda baca titik (.) di akhir chat bubble, dan pastikan gunakan tanda tanya di akhir kalimat untuk pertanyaan.';--> statement-breakpoint
+ALTER TABLE "organizations" ALTER COLUMN "conversation_rules" SET DEFAULT 'Jika customer menyapa (halo, pagi atau hai), balas sapaannya (halo kak, hai kak, hai kak) terlebih dahulu sebelum menyampaikan hal lain.
+Berikan satu opsi saja atau tanya balik SATU pertanyaan spesifik untuk mempersempit pilihan.
+Jangan pernah bertanya lebih dari satu hal dalam satu pesan.';

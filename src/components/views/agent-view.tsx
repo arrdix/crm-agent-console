@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { organizations } from "@/db/schema";
+import { defaultAgentInboundMessage } from "@/lib/agent-defaults";
 import type { OfferingData } from "@/lib/pdf/offering";
 
 const initialSaveState: SaveAgentSettingsState = {
@@ -148,7 +149,7 @@ export function AgentView({ organization }: AgentViewProps) {
   const [replyInstructions, setReplyInstructions] = useState(organization.replyInstructions);
   const [conversationRules, setConversationRules] = useState(organization.conversationRules);
   const [defaultLanguage, setDefaultLanguage] = useState(organization.defaultLanguage);
-  const [testMessage, setTestMessage] = useState("Halo, saya mau tanya paket yang cocok untuk bisnis saya.");
+  const [testMessage, setTestMessage] = useState(defaultAgentInboundMessage);
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
   const [saveIntent, setSaveIntent] = useState<"settings" | "preview" | null>(null);
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
