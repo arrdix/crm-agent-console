@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-head-element, @next/next/no-img-element */
 
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -30,6 +31,12 @@ interface OfferingTemplateProps {
 
 function publicAssetUrl(assetPath: string) {
     return pathToFileURL(path.join(process.cwd(), 'public', assetPath)).href
+}
+
+function publicAssetDataUri(assetPath: string, mimeType: string) {
+    const file = readFileSync(path.join(process.cwd(), 'public', assetPath))
+
+    return `data:${mimeType};base64,${file.toString('base64')}`
 }
 
 function formatCurrency(value: number) {
@@ -727,7 +734,7 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
             <head>
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
-                <title>Penawaran - Akses Kontrol Pintu | Zenith Technology</title>
+                <title>Surat Penawaran | Zenith Technology</title>
                 <style>{styles}</style>
             </head>
             <body>
@@ -737,16 +744,16 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
                             <img
                                 alt="Zenith Technology"
                                 className="logo-img"
-                                src={publicAssetUrl('pdf/zenith-logo.png')}
+                                src={publicAssetDataUri('pdf/zenith-logo.png', 'image/png')}
                             />
                             <div className="doc-meta">
                                 <strong>No. Surat :</strong> {data.meta.offerId}
                                 <br />
+                                <strong>Perihal &nbsp;&nbsp;:</strong> Penawaran Produk
+                                <br />
                                 <strong>Tanggal &nbsp;:</strong> {issuedDate}
                                 <br />
                                 <strong>Berlaku s.d. :</strong> {validUntilDate}
-                                <br />
-                                <strong>Perihal &nbsp;&nbsp;:</strong> Penawaran Akses Kontrol Pintu
                             </div>
                         </div>
                     </div>
@@ -754,7 +761,7 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
                     <div className="hero-strip">
                         <div>
                             <div className="perihal-label">Surat Penawaran</div>
-                            <h1>Solusi Akses Kontrol Pintu - {productSummary.name}</h1>
+                            <h1>{productSummary.name}</h1>
                         </div>
                         <div className="doc-no-badge">
                             <div className="label">No. Surat</div>
