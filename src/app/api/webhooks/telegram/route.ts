@@ -80,6 +80,10 @@ export async function POST(request: NextRequest) {
       return Response.json({ ok: false, error: "Invalid Telegram webhook secret." }, { status: 401 });
     }
 
+    if (!organization.isAgentOnline) {
+      return Response.json({ ok: true, ignored: true, agentOnline: false });
+    }
+
     const update = telegramUpdateSchema.parse(await request.json());
     const message = update.message;
     const text = message?.text?.trim();

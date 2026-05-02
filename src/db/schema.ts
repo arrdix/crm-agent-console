@@ -46,6 +46,7 @@ export const organizations = pgTable("organizations", {
   telegramBotToken: text("telegram_bot_token").notNull(),
   geminiApiKey: text("gemini_api_key").notNull(),
   telegramWebhookSecret: text("telegram_webhook_secret").notNull(),
+  isAgentOnline: boolean("is_agent_online").notNull().default(true),
   brandVoice: text("brand_voice").notNull().default("Helpful, concise, and consultative."),
   replyInstructions: text("reply_instructions")
     .notNull()
