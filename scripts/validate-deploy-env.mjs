@@ -1,10 +1,21 @@
-import { getDatabaseUrl, loadLocalEnv } from "./env.mjs";
+import { appendFileSync } from "node:fs";
+import { getDatabaseUrl, getEnvFileSummaries, loadLocalEnv } from "./env.mjs";
 
 loadLocalEnv();
 
 const databaseUrl = getDatabaseUrl();
+const envFileSummaries = getEnvFileSummaries();
 
 if (!databaseUrl) {
+  if (envFileSummaries.length) {
+    console.error("Pulled env files and keys, without values:");
+    for (const summary of envFileSummaries) {
+      console.error(`- ${summary.path}: ${summary.keys.join(", ") || "(no keys)"}`);
+    }
+  } else {
+    console.error("No local env files were found after pulling Vercel environment variables.");
+  }
+
   console.error(
     [
       "::error title=Missing database URL::Set SUPABASE_SESSION_POOLER_URL, SUPABASE_TRANSACTION_POOLER_URL, or DATABASE_URL in the Vercel Production environment.",
@@ -12,6 +23,10 @@ if (!databaseUrl) {
     ].join("\n"),
   );
   process.exit(1);
+}
+
+if (process.env.GITHUB_ENV) {
+  appendFileSync(process.env.GITHUB_ENV, `DATABASE_URL<<DEPLOY_DATABASE_URL\n${databaseUrl}\nDEPLOY_DATABASE_URL\n`);
 }
 
 console.log("Database URL is configured for migrations.");

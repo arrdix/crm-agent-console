@@ -2,7 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "drizzle-kit";
 
 function loadLocalEnv() {
-  const envFiles = [".env.local", ".env.production.local", ".env.production", ".env"];
+  const envFiles = [
+    ".env.local",
+    ".env.production.local",
+    ".env.production",
+    ".env",
+    ".vercel/.env.production.local",
+    ".vercel/.env.preview.local",
+    ".vercel/.env.development.local",
+  ];
 
   for (const envFilePath of envFiles) {
     if (!existsSync(envFilePath)) {

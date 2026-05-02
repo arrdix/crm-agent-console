@@ -1,25 +1,51 @@
 import { existsSync, readFileSync } from "node:fs";
 
-export function loadLocalEnv() {
-  const envFiles = [".env.local", ".env.production.local", ".env.production", ".env"];
+const envFiles = [
+  ".env.local",
+  ".env.production.local",
+  ".env.production",
+  ".env",
+  ".vercel/.env.production.local",
+  ".vercel/.env.preview.local",
+  ".vercel/.env.development.local",
+];
 
-  for (const envFilePath of envFiles) {
-    if (!existsSync(envFilePath)) {
+export function parseEnvFile(envFilePath) {
+  if (!existsSync(envFilePath)) {
+    return [];
+  }
+
+  const envFile = readFileSync(envFilePath, "utf8");
+  const entries = [];
+
+  for (const line of envFile.split(/\r?\n/)) {
+    const trimmed = line.trim();
+
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) {
       continue;
     }
 
-    const envFile = readFileSync(envFilePath, "utf8");
+    const [key, ...valueParts] = trimmed.split("=");
+    const value = valueParts.join("=").replace(/^["']|["']$/g, "");
 
-    for (const line of envFile.split(/\r?\n/)) {
-      const trimmed = line.trim();
+    entries.push([key, value]);
+  }
 
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) {
-        continue;
-      }
+  return entries;
+}
 
-      const [key, ...valueParts] = trimmed.split("=");
-      const value = valueParts.join("=").replace(/^["']|["']$/g, "");
+export function getEnvFileSummaries() {
+  return envFiles
+    .filter((envFilePath) => existsSync(envFilePath))
+    .map((envFilePath) => ({
+      path: envFilePath,
+      keys: parseEnvFile(envFilePath).map(([key]) => key),
+    }));
+}
 
+export function loadLocalEnv() {
+  for (const envFilePath of envFiles) {
+    for (const [key, value] of parseEnvFile(envFilePath)) {
       process.env[key] ??= value;
     }
   }
