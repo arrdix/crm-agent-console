@@ -175,7 +175,7 @@ export async function enqueueTelegramReplyJob(input: {
 }
 
 export async function markStaleTelegramReplyJobsFailed() {
-  const staleBefore = new Date(Date.now() - TELEGRAM_REPLY_JOB_STALE_MS);
+  const staleBefore = new Date(Date.now() - TELEGRAM_REPLY_JOB_STALE_MS).toISOString();
 
   await requireDb().execute(sql`
     update telegram_reply_jobs
@@ -192,7 +192,7 @@ export async function markStaleTelegramReplyJobsFailed() {
       end,
       updated_at = now()
     where status = 'processing'
-      and locked_at <= ${staleBefore}
+      and locked_at <= ${staleBefore}::timestamptz
   `);
 }
 
