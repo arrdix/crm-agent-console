@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bell, Cpu, LoaderCircle, LogOut, Search } from 'lucide-react'
+import { Bell, Building2, ChevronDown, Cpu, LoaderCircle, LogOut, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useFormStatus } from 'react-dom'
 import { ThemeProvider } from '@/components/theme/theme-provider'
@@ -15,15 +15,22 @@ import { dashboardNavItems } from './nav-items'
 type DashboardShellProps = {
     action: (formData: FormData) => void
     children: ReactNode
+    switchOrganizationAction: (formData: FormData) => void
     toggleAgentOnlineAction: (formData: FormData) => void
     user: {
         name?: string | null
         email?: string | null
+        role: 'user' | 'superadmin'
     }
     organization: {
+        id: string
         name: string
         isAgentOnline: boolean
     }
+    organizationOptions: Array<{
+        id: string
+        name: string
+    }>
 }
 
 type PendingNavigation = {
@@ -85,10 +92,55 @@ function AgentOnlineToggleButton({ agentOnline }: { agentOnline: boolean }) {
     )
 }
 
+function CompanySwitcher({
+    action,
+    currentOrganizationId,
+    organizations,
+}: {
+    action: (formData: FormData) => void
+    currentOrganizationId: string
+    organizations: Array<{ id: string; name: string }>
+}) {
+    return (
+        <form
+            action={action}
+            onSubmit={actionLog}
+            className="relative flex items-center"
+        >
+            <Building2
+                className="pointer-events-none absolute left-2.5 size-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+            />
+            <select
+                name="organizationId"
+                defaultValue={currentOrganizationId}
+                onChange={(event) => {
+                    actionLog()
+                    event.currentTarget.form?.requestSubmit()
+                }}
+                aria-label="Switch company"
+                className="h-8 max-w-[150px] appearance-none truncate rounded-md border border-[var(--border)] bg-[var(--surface-raised)] py-1 pl-8 pr-7 text-[12px] font-medium text-[var(--text)] outline-none transition hover:border-[var(--accent-border)] focus:border-[var(--accent-border)] focus:ring-2 focus:ring-[var(--accent-soft)] sm:max-w-[190px] xl:max-w-[220px] 2xl:max-w-[280px]"
+            >
+                {organizations.map((option) => (
+                    <option key={option.id} value={option.id}>
+                        {option.name}
+                    </option>
+                ))}
+            </select>
+            <ChevronDown
+                className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--text-muted)]"
+                aria-hidden="true"
+            />
+        </form>
+    )
+}
+
 export function DashboardShell({
     action,
     children,
     organization,
+    organizationOptions,
+    switchOrganizationAction,
     toggleAgentOnlineAction,
     user,
 }: DashboardShellProps) {
@@ -103,6 +155,7 @@ export function DashboardShell({
         dashboardNavItems.find((item) => activeHref.startsWith(item.href)) ?? dashboardNavItems[0]
     const initials = initialsForUser(user.name, user.email)
     const displayName = user.name || user.email || 'User'
+    const canSwitchOrganizations = user.role === 'superadmin' && organizationOptions.length > 0
 
     useEffect(() => {
         if (!pendingNavigation) {
@@ -287,6 +340,13 @@ export function DashboardShell({
                             </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
+                            {canSwitchOrganizations ? (
+                                <CompanySwitcher
+                                    action={switchOrganizationAction}
+                                    currentOrganizationId={organization.id}
+                                    organizations={organizationOptions}
+                                />
+                            ) : null}
                             <form
                                 action={toggleAgentOnlineAction}
                                 onSubmit={() => {

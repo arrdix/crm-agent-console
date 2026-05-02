@@ -14,7 +14,7 @@ export default async function SigninPage() {
   async function signInWithGoogle() {
     "use server";
 
-    await signIn("google", { redirectTo: "/onboarding" });
+    await signIn("google", { redirectTo: "/" });
   }
 
   return (

@@ -57,6 +57,13 @@
       "when": 1777709838630,
       "tag": "0007_black_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1777712323169,
+      "tag": "0008_thankful_freak",
+      "breakpoints": true
     }
   ]
 }

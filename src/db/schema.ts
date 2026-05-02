@@ -28,6 +28,7 @@ export const qualificationStatusEnum = pgEnum("qualification_status", [
 export const pipelineRunStatusEnum = pgEnum("pipeline_run_status", ["running", "success", "failed", "dropped"]);
 export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running", "success", "failed", "skipped"]);
 export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
+export const userRoleEnum = pgEnum("user_role", ["user", "superadmin"]);
 
 export const users = pgTable("user", {
   id: text("id")
@@ -37,6 +38,7 @@ export const users = pgTable("user", {
   email: text("email").unique(),
   emailVerified: timestamp("emailVerified", { mode: "date" }),
   image: text("image"),
+  role: userRoleEnum("role").notNull().default("user"),
 });
 
 export const organizations = pgTable("organizations", {

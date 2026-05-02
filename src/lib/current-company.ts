@@ -1,10 +1,16 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { auth } from "@/auth";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
+
+export const ACTIVE_ORGANIZATION_COOKIE_NAME = "aura-active-organization-id";
+
+const organizationIdSchema = z.string().uuid();
 
 export async function getCurrentUser() {
   const session = await auth();
@@ -23,6 +29,47 @@ export async function getOwnedOrganization(userId: string) {
   return organization ?? null;
 }
 
+export async function getOrganizationById(organizationId: string) {
+  const parsedOrganizationId = organizationIdSchema.safeParse(organizationId);
+
+  if (!parsedOrganizationId.success) {
+    return null;
+  }
+
+  const db = requireDb();
+  const [organization] = await db
+    .select()
+    .from(organizations)
+    .where(eq(organizations.id, parsedOrganizationId.data))
+    .limit(1);
+
+  return organization ?? null;
+}
+
+export async function getAllOrganizations() {
+  return requireDb().select().from(organizations).orderBy(asc(organizations.name));
+}
+
+async function getFirstOrganization() {
+  const [organization] = await requireDb().select().from(organizations).orderBy(asc(organizations.name)).limit(1);
+
+  return organization ?? null;
+}
+
+async function getSuperadminOrganization() {
+  const selectedOrganizationId = (await cookies()).get(ACTIVE_ORGANIZATION_COOKIE_NAME)?.value;
+
+  if (selectedOrganizationId) {
+    const selectedOrganization = await getOrganizationById(selectedOrganizationId);
+
+    if (selectedOrganization) {
+      return selectedOrganization;
+    }
+  }
+
+  return getFirstOrganization();
+}
+
 export async function requireCurrentUser() {
   const user = await getCurrentUser();
 
@@ -35,7 +82,7 @@ export async function requireCurrentUser() {
 
 export async function requireCurrentOrganization() {
   const user = await requireCurrentUser();
-  const organization = await getOwnedOrganization(user.id);
+  const organization = user.role === "superadmin" ? await getSuperadminOrganization() : await getOwnedOrganization(user.id);
 
   if (!organization) {
     redirect("/onboarding");
@@ -51,7 +98,7 @@ export async function getPostSignInPath() {
     return "/signin";
   }
 
-  const organization = await getOwnedOrganization(user.id);
+  const organization = user.role === "superadmin" ? await getSuperadminOrganization() : await getOwnedOrganization(user.id);
 
   return organization ? "/dashboard" : "/onboarding";
 }
