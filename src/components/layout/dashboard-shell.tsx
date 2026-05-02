@@ -28,8 +28,10 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PulseDot } from '@/components/ui/pulse-dot'
+import { ToastProvider } from '@/components/ui/toast-provider'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { actionLog, cn } from '@/lib/utils'
+import { MessageNotificationWatcher } from './message-notification-watcher'
 import { dashboardNavItems } from './nav-items'
 
 type DashboardShellProps = {
@@ -247,28 +249,30 @@ export function DashboardShell({
     return (
         <ThemeProvider>
             <TooltipProvider>
-            <div className="relative flex h-screen overflow-hidden bg-[var(--app-bg)] text-[var(--text)]">
-                <aside
-                    onMouseEnter={() => {
-                        if (!sidebarHoverLocked) {
-                            setSidebarExpanded(true)
-                        }
-                    }}
-                    onMouseLeave={() => {
-                        setSidebarHoverLocked(false)
-                        setSidebarExpanded(false)
-                    }}
-                    onFocus={() => {
-                        if (!sidebarHoverLocked) {
-                            setSidebarExpanded(true)
-                        }
-                    }}
-                    className={cn(
-                        'absolute bottom-3 left-3 top-3 z-40 flex w-14 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] transition-[width,box-shadow] duration-200 ease-out',
-                        sidebarExpanded &&
-                            'w-[232px] shadow-[0_24px_72px_rgba(0,0,0,0.36)] 2xl:w-[300px]',
-                    )}
-                >
+                <ToastProvider>
+                    <MessageNotificationWatcher organizationId={organization.id} />
+                    <div className="relative flex h-screen overflow-hidden bg-[var(--app-bg)] text-[var(--text)]">
+                        <aside
+                            onMouseEnter={() => {
+                                if (!sidebarHoverLocked) {
+                                    setSidebarExpanded(true)
+                                }
+                            }}
+                            onMouseLeave={() => {
+                                setSidebarHoverLocked(false)
+                                setSidebarExpanded(false)
+                            }}
+                            onFocus={() => {
+                                if (!sidebarHoverLocked) {
+                                    setSidebarExpanded(true)
+                                }
+                            }}
+                            className={cn(
+                                'absolute bottom-3 left-3 top-3 z-40 flex w-14 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] transition-[width,box-shadow] duration-200 ease-out',
+                                sidebarExpanded &&
+                                    'w-[232px] shadow-[0_24px_72px_rgba(0,0,0,0.36)] 2xl:w-[300px]',
+                            )}
+                        >
                     <div className="box-border flex h-14 items-center border-b border-[var(--border)] px-3">
                         <Link
                             href="/inbox"
@@ -444,7 +448,8 @@ export function DashboardShell({
                     </header>
                     <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
                 </div>
-            </div>
+                    </div>
+                </ToastProvider>
             </TooltipProvider>
         </ThemeProvider>
     )
