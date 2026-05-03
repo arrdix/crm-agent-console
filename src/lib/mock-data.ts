@@ -11,6 +11,33 @@ import {
 
 export type Tone = "accent" | "success" | "warn" | "error" | "purple" | "blue" | "muted";
 
+export type DocumentTemplateType =
+  | "offering_letter"
+  | "invoice"
+  | "promotional_letter"
+  | "custom";
+
+export type DocumentTemplateElement = {
+  id: string;
+  kind: "heading" | "paragraph" | "table" | "signature" | "spacer";
+  label: string;
+  content: string;
+};
+
+export type MockDocumentTemplate = {
+  id: string;
+  organizationId: string;
+  documentType: DocumentTemplateType;
+  name: string;
+  templateJson: {
+    description: string;
+    elements: DocumentTemplateElement[];
+  };
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export const metrics = [
   { label: "Active conversations", value: "47", delta: "+12%", tone: "accent" as Tone, data: [40, 55, 45, 60, 52, 70, 65, 80, 72, 88, 76, 92] },
   { label: "Qualified leads", value: "34%", delta: "+8%", tone: "success" as Tone, data: [30, 28, 35, 42, 38, 50, 45, 55, 60, 52, 68, 74] },
@@ -87,4 +114,77 @@ export const staff = [
   { name: "Mei Lin", role: "Agent", initials: "ML", tone: "purple" as Tone, handoff: "91%", avgResponse: "56s", resolved: 111 },
   { name: "Carlos Vega", role: "Agent", initials: "CV", tone: "success" as Tone, handoff: "84%", avgResponse: "1m 21s", resolved: 74 },
   { name: "Ayesha Bint Salem", role: "Agent", initials: "AS", tone: "warn" as Tone, handoff: "79%", avgResponse: "1m 44s", resolved: 62 },
+];
+
+export const documentTemplates: MockDocumentTemplate[] = [
+  {
+    id: "tpl-offer-standard",
+    organizationId: "mock-organization",
+    documentType: "offering_letter",
+    name: "Standard Offer Letter",
+    templateJson: {
+      description: "General offer document for qualified leads.",
+      elements: [
+        { id: "offer-title", kind: "heading", label: "Title", content: "Offering Letter for {{lead_name}}" },
+        { id: "offer-intro", kind: "paragraph", label: "Intro", content: "Prepared for {{company_name}} by {{agent_name}}." },
+        { id: "offer-table", kind: "table", label: "Offer Items", content: "{{offer_items_table}}" },
+        { id: "offer-close", kind: "signature", label: "Signature", content: "Approved by {{sender_name}}" },
+      ],
+    },
+    isDefault: true,
+    createdAt: "2026-04-10T08:20:00.000Z",
+    updatedAt: "2026-05-02T10:35:00.000Z",
+  },
+  {
+    id: "tpl-invoice-retainer",
+    organizationId: "mock-organization",
+    documentType: "invoice",
+    name: "Retainer Invoice",
+    templateJson: {
+      description: "Invoice layout for recurring retainers.",
+      elements: [
+        { id: "invoice-title", kind: "heading", label: "Title", content: "Invoice {{invoice_number}}" },
+        { id: "invoice-recipient", kind: "paragraph", label: "Recipient", content: "Bill to {{company_name}} at {{company_address}}." },
+        { id: "invoice-table", kind: "table", label: "Line Items", content: "{{offer_items_table}}" },
+        { id: "invoice-total", kind: "paragraph", label: "Total", content: "Amount due: {{offer_total}}" },
+      ],
+    },
+    isDefault: false,
+    createdAt: "2026-03-28T07:10:00.000Z",
+    updatedAt: "2026-04-30T15:05:00.000Z",
+  },
+  {
+    id: "tpl-promo-spring",
+    organizationId: "mock-organization",
+    documentType: "promotional_letter",
+    name: "Spring Promotion Letter",
+    templateJson: {
+      description: "Campaign-ready promotional PDF for warm leads.",
+      elements: [
+        { id: "promo-title", kind: "heading", label: "Headline", content: "A focused offer for {{company_name}}" },
+        { id: "promo-body", kind: "paragraph", label: "Body", content: "Hi {{lead_name}}, here is a limited package based on your current needs." },
+        { id: "promo-validity", kind: "paragraph", label: "Validity", content: "Valid until {{offer_valid_until}}." },
+      ],
+    },
+    isDefault: false,
+    createdAt: "2026-04-18T11:00:00.000Z",
+    updatedAt: "2026-04-26T12:45:00.000Z",
+  },
+  {
+    id: "tpl-custom-onboarding",
+    organizationId: "mock-organization",
+    documentType: "custom",
+    name: "Onboarding Checklist",
+    templateJson: {
+      description: "Custom PDF shell for kickoff documents.",
+      elements: [
+        { id: "custom-title", kind: "heading", label: "Title", content: "{{company_name}} Onboarding" },
+        { id: "custom-meta", kind: "paragraph", label: "Meta", content: "Prepared on {{today_date}} for {{lead_name}}." },
+        { id: "custom-next", kind: "paragraph", label: "Next Steps", content: "Next call: {{next_meeting_time}}." },
+      ],
+    },
+    isDefault: false,
+    createdAt: "2026-02-14T09:30:00.000Z",
+    updatedAt: "2026-04-12T08:15:00.000Z",
+  },
 ];

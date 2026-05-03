@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Bot, Database, LayoutDashboard, MessageSquare, Users } from 'lucide-react'
+import { Activity, Bot, Database, FileText, LayoutDashboard, MessageSquare, Users } from 'lucide-react'
 
 export type DashboardNavItem = {
     href: string
@@ -7,6 +7,7 @@ export type DashboardNavItem = {
     description: string
     icon: LucideIcon
     badge?: number
+    badgeLabel?: string
 }
 
 export const dashboardNavItems: DashboardNavItem[] = [
@@ -21,5 +22,12 @@ export const dashboardNavItems: DashboardNavItem[] = [
     },
     { href: '/agent', label: 'Agent', description: 'AI Settings', icon: Bot },
     { href: '/vault', label: 'Knowledge', description: 'Knowledge Vault', icon: Database },
+    {
+        href: '/templates',
+        label: 'Templates',
+        description: 'PDF Templates',
+        icon: FileText,
+        badgeLabel: 'In Development',
+    },
     { href: '/traces', label: 'Traces', description: 'Pipeline Observability', icon: Activity },
 ]

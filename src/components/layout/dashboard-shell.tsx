@@ -614,12 +614,17 @@ export function DashboardShell({
                                                         {item.badge}
                                                     </span>
                                                 ) : null}
+                                                {item.badgeLabel ? (
+                                                    <span className="max-w-[7.5rem] truncate rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                                                        {item.badgeLabel}
+                                                    </span>
+                                                ) : null}
                                                 <NavPendingIndicator />
                                             </span>
                                             {isPending && !sidebarExpanded ? (
                                                 <span className="absolute bottom-1.5 right-1.5 size-1.5 animate-pulse rounded-full bg-current opacity-70" />
                                             ) : null}
-                                            {item.badge && !sidebarExpanded ? (
+                                            {(item.badge || item.badgeLabel) && !sidebarExpanded ? (
                                                 <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[var(--accent)]" />
                                             ) : null}
                                         </Link>
