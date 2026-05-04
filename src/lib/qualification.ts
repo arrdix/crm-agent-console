@@ -5,6 +5,7 @@ export const qualificationPillars = ["intent", "budget", "timeline", "authority"
 export type QualificationPillar = (typeof qualificationPillars)[number];
 export type QualificationPillarState = "unknown" | "identified" | "negated";
 export type QualificationStatus = "new" | "cold" | "medium_intent" | "high_intent" | "closing";
+export type QualificationIntentBucket = "zero" | "low" | "qualified" | "high";
 
 export type QualificationPillarSummary = {
   state: QualificationPillarState;
@@ -125,4 +126,55 @@ export function qualificationStatusTone(status: QualificationStatus): Tone {
   };
 
   return tones[status];
+}
+
+export function qualificationStatusIntentBucket(status: QualificationStatus): QualificationIntentBucket {
+  const buckets: Record<QualificationStatus, QualificationIntentBucket> = {
+    new: "zero",
+    cold: "low",
+    medium_intent: "qualified",
+    high_intent: "high",
+    closing: "high",
+  };
+
+  return buckets[status];
+}
+
+export function qualificationStatusColor(status: QualificationStatus) {
+  const colors: Record<
+    QualificationIntentBucket,
+    {
+      backgroundColor: string;
+      textColor: string;
+      borderColor: string;
+      progressColor: string;
+    }
+  > = {
+    zero: {
+      backgroundColor: "var(--surface-raised)",
+      textColor: "var(--text-muted)",
+      borderColor: "var(--border-strong)",
+      progressColor: "var(--border-strong)",
+    },
+    low: {
+      backgroundColor: "color-mix(in srgb, var(--accent) 6%, var(--surface-raised))",
+      textColor: "color-mix(in srgb, var(--accent) 24%, var(--border-strong))",
+      borderColor: "color-mix(in srgb, var(--accent) 24%, var(--border-strong))",
+      progressColor: "color-mix(in srgb, var(--accent) 24%, var(--border-strong))",
+    },
+    qualified: {
+      backgroundColor: "color-mix(in srgb, var(--accent) 18%, var(--surface-raised))",
+      textColor: "color-mix(in srgb, var(--accent) 72%, var(--border-strong))",
+      borderColor: "color-mix(in srgb, var(--accent) 72%, var(--border-strong))",
+      progressColor: "color-mix(in srgb, var(--accent) 72%, var(--border-strong))",
+    },
+    high: {
+      backgroundColor: "var(--accent-soft)",
+      textColor: "var(--accent)",
+      borderColor: "var(--accent-border)",
+      progressColor: "var(--accent)",
+    },
+  };
+
+  return colors[qualificationStatusIntentBucket(status)];
 }

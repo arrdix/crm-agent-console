@@ -1,9 +1,9 @@
 "use client";
 
-import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Timer } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Loader2, Timer } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +14,52 @@ import { actionLog, cn } from "@/lib/utils";
 
 type TracesViewProps = {
   runs: PipelineTraceRunView[];
+};
+
+const POLL_INTERVAL_MS = 15_000;
+const TERMINAL_RUN_STATUSES = new Set<PipelineTraceRunView["status"]>(["success", "failed", "dropped"]);
+
+const STEP_DETAILS: Record<string, { label: string; description: string }> = {
+  message_received: {
+    label: "Message received",
+    description: "Telegram sent the inbound message to Aura.",
+  },
+  debounce_wait: {
+    label: "Waited for follow-ups",
+    description: "Aura held the reply briefly so nearby messages could be answered together.",
+  },
+  reply_job_claim: {
+    label: "Reply job claimed",
+    description: "A worker picked up the due Telegram reply job.",
+  },
+  reply_job_load: {
+    label: "Conversation loaded",
+    description: "Aura gathered the unanswered Telegram messages for this lead.",
+  },
+  spam_check: {
+    label: "Spam checked",
+    description: "The agent decided whether the message should receive a reply.",
+  },
+  lead_extraction: {
+    label: "Lead details updated",
+    description: "The agent refreshed name, phone, and qualification signals.",
+  },
+  knowledge_retrieval: {
+    label: "Knowledge searched",
+    description: "Aura looked up matching Knowledge Vault content for the reply.",
+  },
+  reply_generation: {
+    label: "Reply drafted",
+    description: "The agent wrote the Telegram response.",
+  },
+  telegram_send: {
+    label: "Reply sent",
+    description: "Aura delivered the generated message back through Telegram.",
+  },
+  offer_pdf_generation: {
+    label: "Offer PDF prepared",
+    description: "Aura generated and delivered the offer document.",
+  },
 };
 
 function formatDateTime(value: string) {
@@ -45,6 +91,10 @@ function formatLabel(value: string) {
     .join(" ");
 }
 
+function stepDetails(stepName: string) {
+  return STEP_DETAILS[stepName] ?? { label: formatLabel(stepName), description: "Aura completed this pipeline step." };
+}
+
 function statusTone(status: PipelineTraceRunView["status"] | PipelineTraceStepView["status"]) {
   if (status === "success") {
     return "success";
@@ -61,7 +111,31 @@ function statusTone(status: PipelineTraceRunView["status"] | PipelineTraceStepVi
   return "muted";
 }
 
+function statusText(status: PipelineTraceRunView["status"] | PipelineTraceStepView["status"]) {
+  if (status === "running") {
+    return "In progress";
+  }
+
+  if (status === "success") {
+    return "Done";
+  }
+
+  if (status === "failed") {
+    return "Failed";
+  }
+
+  if (status === "dropped") {
+    return "Dropped";
+  }
+
+  return "Skipped";
+}
+
 function StatusIcon({ status }: { status: PipelineTraceRunView["status"] | PipelineTraceStepView["status"] }) {
+  if (status === "running") {
+    return <Loader2 className="size-3.5 animate-spin text-[var(--accent)]" />;
+  }
+
   if (status === "success") {
     return <CheckCircle2 className="size-3.5 text-[var(--success)]" />;
   }
@@ -103,6 +177,51 @@ export function TracesView({ runs }: TracesViewProps) {
   const runParam = searchParams.get("run");
   const validRunParam = runParam && runs.some((run) => run.id === runParam) ? runParam : null;
   const selectedRun = runs.find((run) => run.id === (validRunParam ?? selectedRunId)) ?? runs[0];
+  const selectedRunIsActive = selectedRun ? !TERMINAL_RUN_STATUSES.has(selectedRun.status) : false;
+  const runningStepId = selectedRun?.steps.find((step) => step.status === "running")?.id ?? null;
+
+  useEffect(() => {
+    if (!selectedRunIsActive) {
+      return;
+    }
+
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    function stopPolling() {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    }
+
+    function startPolling() {
+      if (interval || document.visibilityState !== "visible") {
+        return;
+      }
+
+      interval = setInterval(() => {
+        if (document.visibilityState === "visible") {
+          router.refresh();
+        }
+      }, POLL_INTERVAL_MS);
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    }
+
+    startPolling();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      stopPolling();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [router, selectedRun?.id, selectedRunIsActive]);
 
   if (!selectedRun) {
     return (
@@ -141,7 +260,7 @@ export function TracesView({ runs }: TracesViewProps) {
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="min-w-0 truncate text-xs font-semibold text-[var(--text)]">{run.leadName}</p>
-                <Badge tone={statusTone(run.status)}>{formatLabel(run.status)}</Badge>
+                <Badge tone={statusTone(run.status)}>{statusText(run.status)}</Badge>
               </div>
               <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-[var(--text-muted)]">
                 <span>{formatDateTime(run.startedAt)}</span>
@@ -159,7 +278,7 @@ export function TracesView({ runs }: TracesViewProps) {
             <div className="flex items-center gap-2">
               <Activity className="size-4 text-[var(--accent)]" />
               <h2 className="text-sm font-semibold text-[var(--text)]">{selectedRun.leadName}</h2>
-              <Badge tone={statusTone(selectedRun.status)}>{formatLabel(selectedRun.status)}</Badge>
+              <Badge tone={statusTone(selectedRun.status)}>{statusText(selectedRun.status)}</Badge>
             </div>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">
               {formatLabel(selectedRun.trigger)} · {formatDateTime(selectedRun.startedAt)}
@@ -214,30 +333,65 @@ export function TracesView({ runs }: TracesViewProps) {
           ) : null}
         </Card>
 
-        <div className="mt-4 space-y-3">
-          {selectedRun.steps.map((step) => (
-            <Card key={step.id} className="p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <StatusIcon status={step.status} />
-                  <p className="truncate text-xs font-semibold text-[var(--text)]">{formatLabel(step.stepName)}</p>
+        <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="space-y-1">
+            {selectedRun.steps.map((step, index) => {
+              const details = stepDetails(step.stepName);
+              const isCurrent =
+                step.status === "running" ||
+                (selectedRun.status === "running" && !runningStepId && index === selectedRun.steps.length - 1);
+
+              return (
+                <div
+                  key={step.id}
+                  className={cn(
+                    "relative grid gap-3 rounded-md px-3 py-3 sm:grid-cols-[22px_minmax(0,1fr)]",
+                    isCurrent ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent-border)]" : "hover:bg-[var(--surface-hover)]",
+                  )}
+                >
+                  <div className="relative flex justify-center pt-0.5">
+                    {index < selectedRun.steps.length - 1 ? (
+                      <span className="absolute top-6 h-[calc(100%+0.25rem)] w-px bg-[var(--border)]" />
+                    ) : null}
+                    <span
+                      className={cn(
+                        "relative z-10 flex size-6 items-center justify-center rounded-full bg-[var(--surface-raised)] ring-1 ring-[var(--border)]",
+                        isCurrent && "bg-[var(--accent-soft)] ring-[var(--accent-border)]",
+                      )}
+                    >
+                      <StatusIcon status={step.status} />
+                    </span>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-[var(--text)]">{details.label}</p>
+                        <p className="mt-0.5 max-w-[62ch] text-[12px] leading-5 text-[var(--text-muted)]">
+                          {details.description}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 text-[12px] text-[var(--text-subtle)]">
+                        {step.model ? <span className="hidden sm:inline">{step.model}</span> : null}
+                        <span>{formatDuration(step.durationMs)}</span>
+                        <Badge tone={statusTone(step.status)}>{statusText(step.status)}</Badge>
+                      </div>
+                    </div>
+
+                    {step.errorSummary ? (
+                      <p className="mt-3 rounded-md bg-[var(--error-soft)] px-3 py-2 text-[12px] text-[var(--error)]">
+                        {step.errorSummary}
+                      </p>
+                    ) : null}
+
+                    <div className="mt-3 opacity-80">
+                      <MetadataBlock metadata={step.metadata} />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
-                  {step.model ? <span>{step.model}</span> : null}
-                  <span>{formatDuration(step.durationMs)}</span>
-                  <Badge tone={statusTone(step.status)}>{formatLabel(step.status)}</Badge>
-                </div>
-              </div>
-              {step.errorSummary ? (
-                <p className="mt-3 rounded-md bg-[var(--error-soft)] px-3 py-2 text-[12px] text-[var(--error)]">
-                  {step.errorSummary}
-                </p>
-              ) : null}
-              <div className="mt-3">
-                <MetadataBlock metadata={step.metadata} />
-              </div>
-            </Card>
-          ))}
+              );
+            })}
+          </div>
         </div>
       </section>
     </div>

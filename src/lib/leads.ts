@@ -4,7 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireDb } from "@/db/require-db";
 import { knowledgeVault, leads, messages } from "@/db/schema";
 import type { Tone } from "@/lib/mock-data";
-import { qualificationStatusLabel, qualificationStatusTone } from "@/lib/qualification";
+import { qualificationStatusLabel, qualificationStatusTone, type QualificationStatus } from "@/lib/qualification";
 
 const MAX_LEADS = 100;
 const MAX_MESSAGES_FOR_EVIDENCE = 500;
@@ -22,6 +22,7 @@ export type LeadListItem = {
   phone: string;
   date: string;
   stage: string;
+  qualificationStatus: QualificationStatus;
   tone: Tone;
   value: string;
   docs: string[];
@@ -152,6 +153,7 @@ export async function listLeadsForOrganization(organizationId: string): Promise<
       phone: lead.phone?.trim() || lead.telegramUserId,
       date: formatLeadDate(lead.updatedAt),
       stage: qualificationStatusLabel(lead.qualificationStatus),
+      qualificationStatus: lead.qualificationStatus,
       tone: qualificationStatusTone(lead.qualificationStatus),
       value: `${lead.intentScore}%`,
       docs: docsByLead.get(lead.id) ?? [],

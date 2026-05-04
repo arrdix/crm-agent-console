@@ -17,6 +17,7 @@ import {
     UserRound,
 } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import type { CSSProperties } from 'react'
 import { useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -28,8 +29,10 @@ import { Progress } from '@/components/ui/progress'
 import type {
     QualificationPillar,
     QualificationPillarState,
+    QualificationStatus,
     QualificationSummary,
 } from '@/lib/qualification'
+import { qualificationStatusColor } from '@/lib/qualification'
 import { actionLog, cn } from '@/lib/utils'
 
 type ConversationMessage = {
@@ -49,6 +52,7 @@ type Conversation = {
     tone: 'accent' | 'success' | 'warn' | 'error' | 'purple' | 'blue' | 'muted'
     qualificationScore: number
     qualificationStatus: {
+        status: QualificationStatus
         label: string
         tone: 'accent' | 'success' | 'warn' | 'error' | 'purple' | 'blue' | 'muted'
     }
@@ -120,6 +124,22 @@ function StateIcon({ state }: { state: QualificationPillarState }) {
     return <CircleHelp className="size-3.5 text-[var(--text-subtle)]" />
 }
 
+function qualificationStyle(status: QualificationStatus): CSSProperties {
+    const colors = qualificationStatusColor(status)
+
+    return {
+        backgroundColor: colors.backgroundColor,
+        borderColor: colors.borderColor,
+        color: colors.textColor,
+    }
+}
+
+function qualificationProgressStyle(status: QualificationStatus): CSSProperties {
+    return {
+        backgroundColor: qualificationStatusColor(status).progressColor,
+    }
+}
+
 export function InboxView({ conversations }: InboxViewProps) {
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -189,7 +209,13 @@ export function InboxView({ conversations }: InboxViewProps) {
                                 </span>
                             </div>
                             <div className="mt-2 flex items-center gap-2">
-                                <Badge tone={item.tone}>{item.intent}</Badge>
+                                <Badge
+                                    tone={item.tone}
+                                    className="border"
+                                    style={qualificationStyle(item.qualificationStatus.status)}
+                                >
+                                    {item.intent}
+                                </Badge>
                                 {item.unread ? (
                                     <span className="ml-auto rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-contrast)]">
                                         {item.unread}
@@ -213,7 +239,13 @@ export function InboxView({ conversations }: InboxViewProps) {
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Badge tone={chat.tone}>{chat.intent}</Badge>
+                        <Badge
+                            tone={chat.tone}
+                            className="border"
+                            style={qualificationStyle(chat.qualificationStatus.status)}
+                        >
+                            {chat.intent}
+                        </Badge>
                         <Button
                             variant="icon"
                             onClick={actionLog}
@@ -362,11 +394,19 @@ export function InboxView({ conversations }: InboxViewProps) {
                                 </span>
                             </p>
                         </div>
-                        <Badge tone={chat.qualificationStatus.tone}>
+                        <Badge
+                            tone={chat.qualificationStatus.tone}
+                            className="border"
+                            style={qualificationStyle(chat.qualificationStatus.status)}
+                        >
                             {chat.qualificationStatus.label}
                         </Badge>
                     </div>
-                    <Progress value={qualificationScore} className="mt-3 bg-[var(--surface-raised)]" />
+                    <Progress
+                        value={qualificationScore}
+                        className="mt-3 bg-[var(--surface-raised)]"
+                        indicatorStyle={qualificationProgressStyle(chat.qualificationStatus.status)}
+                    />
                     <div className="mt-3 flex items-center justify-between text-[12px]">
                         <span className="text-[var(--text-muted)]">Unlocked pillars</span>
                         <span className="font-medium text-[var(--text)]">

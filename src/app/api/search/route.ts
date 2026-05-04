@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireDb } from "@/db/require-db";
 import { knowledgeVault, leads, messages, pipelineRuns, pipelineSteps } from "@/db/schema";
 import { requireCurrentOrganization } from "@/lib/current-company";
+import { knowledgeTypeLabel } from "@/lib/knowledge-vault";
 import { qualificationStatusLabel } from "@/lib/qualification";
 
 const RESULT_LIMIT = 5;
@@ -200,6 +201,7 @@ export async function GET(request: Request) {
   const knowledgeRows = await db
     .select({
       id: knowledgeVault.id,
+      knowledgeType: knowledgeVault.knowledgeType,
       sourceName: knowledgeVault.sourceName,
       chunkText: knowledgeVault.chunkText,
       createdAt: knowledgeVault.createdAt,
@@ -217,13 +219,13 @@ export async function GET(request: Request) {
   results.push(
     ...uniqueById(
       knowledgeRows.map((source): SearchResult => ({
-        id: `knowledge-${source.sourceName}`,
+        id: `knowledge-${source.knowledgeType}-${source.sourceName}`,
         type: "knowledge",
         group: "Knowledge Sources",
         title: source.sourceName,
-        subtitle: compactText(source.chunkText).slice(0, 120) || "Indexed knowledge source",
-        href: `/vault?source=${encodeURIComponent(source.sourceName)}`,
-        keywords: [source.sourceName, compactText(source.chunkText)],
+        subtitle: `${knowledgeTypeLabel(source.knowledgeType)} · ${compactText(source.chunkText).slice(0, 110) || "Indexed knowledge source"}`,
+        href: `/vault?type=${source.knowledgeType}&source=${encodeURIComponent(source.sourceName)}`,
+        keywords: [source.sourceName, compactText(source.chunkText), source.knowledgeType],
         status: "Indexed",
       })),
     ).slice(0, RESULT_LIMIT),

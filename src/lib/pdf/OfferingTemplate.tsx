@@ -3,27 +3,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-
-export interface OfferingData {
-    customer: {
-        name: string
-        company: string
-    }
-    meta: {
-        offerId: string
-        date: string
-        validUntil: string
-    }
-    items: Array<{
-        id: string
-        name: string
-        quantity: number
-        unitPrice: number
-        imageUrl: string
-    }>
-    totalAmount: number
-    notes: string
-}
+import type { OfferingData } from '@/lib/pdf/offering'
 
 interface OfferingTemplateProps {
     data: OfferingData
@@ -318,9 +298,16 @@ const styles = `
     margin-top: 10px;
   }
 
+  .product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
   .product-card {
     overflow: hidden;
-    margin-bottom: 14px;
+    margin-bottom: 0;
     border: 1px solid var(--border);
     border-radius: 8px;
   }
@@ -373,6 +360,23 @@ const styles = `
     grid-template-columns: 1fr 1fr;
     gap: 16px 24px;
     padding: 16px 18px;
+  }
+
+  .product-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .product-detail:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .pdesc {
+    color: var(--dark);
+    font-size: 12.5px;
+    line-height: 1.7;
+    text-wrap: pretty;
   }
 
   .sub-title {
@@ -728,6 +732,7 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
     const issuedDate = formatIndonesianDate(data.meta.date)
     const validUntilDate = formatIndonesianDate(data.meta.validUntil)
     const notes = noteItems(data)
+    const itemsWithDetails = data.items.filter((item) => item.description || item.specs.length > 0)
 
     return (
         <html lang="id">
@@ -807,114 +812,52 @@ export function OfferingTemplate({ data }: OfferingTemplateProps) {
                             </p>
                         </div>
 
-                        {/* <div className="sec-label">
-                            <h2>1. Paket Produk</h2>
-                            <div className="sec-line" />
-                        </div>
-                        <div className="product-card avoid-break">
-                            <div className="product-card-header">
-                                <div>
-                                    <div className="pname">{productSummary.name}</div>
-                                    <div className="psub">{productSummary.subtitle}</div>
+                        {itemsWithDetails.length > 0 ? (
+                            <>
+                                <div className="sec-label">
+                                    <h2>Detail Produk</h2>
+                                    <div className="sec-line" />
                                 </div>
-                                <div className="pprice">
-                                    <div className="pl">Harga</div>
-                                    <div className="pv">{formatCurrency(productSummary.price)}</div>
+                                <div className="product-list">
+                                    {itemsWithDetails.map((item) => (
+                                        <div className="product-card avoid-break" key={item.id}>
+                                            <div className="product-card-header">
+                                                <div>
+                                                    <div className="pname">{item.name}</div>
+                                                    <div className="psub">
+                                                        {item.quantity} Unit · {item.id}
+                                                    </div>
+                                                </div>
+                                                <div className="pprice">
+                                                    <div className="pl">Harga</div>
+                                                    <div className="pv">
+                                                        {formatCurrency(item.quantity * item.unitPrice)}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="product-card-body">
+                                                {item.description ? (
+                                                    <div className="product-detail">
+                                                        <div className="sub-title">Deskripsi</div>
+                                                        <div className="pdesc">{item.description}</div>
+                                                    </div>
+                                                ) : null}
+                                                {item.specs.length > 0 ? (
+                                                    <div className="product-detail">
+                                                        <div className="sub-title">Spesifikasi</div>
+                                                        <ul className="dot-list">
+                                                            {item.specs.map((spec) => (
+                                                                <li key={spec}>{spec}</li>
+                                                            ))}
+                                                        </ul>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
-                            </div>
-                            <div className="product-card-body">
-                                <div>
-                                    <div className="sub-title">Yang Didapat</div>
-                                    <ul className="dot-list">
-                                        {data.items.map((item) => (
-                                            <li key={item.id}>
-                                                {item.name} - {item.quantity} Unit
-                                            </li>
-                                        ))}
-                                        <li>Kabel UTP 10 Meter (sudah termasuk)</li>
-                                        <li>Magnetic Lock / Electric Bolt - 1 Unit</li>
-                                        <li>Bracket ZL-180 / ST-700 - 1 Unit</li>
-                                        <li>Power Supply - 1 Unit</li>
-                                        <li>Exit Button (plastik) - 1 Unit</li>
-                                    </ul>
-                                </div>
-                                <div>
-                                    <div className="sub-title">Metode Akses</div>
-                                    <ul className="dot-list">
-                                        <li>Kartu saja</li>
-                                        <li>PIN saja</li>
-                                        <li>Kombinasi Kartu + PIN</li>
-                                    </ul>
-                                    <div style={{ marginTop: '14px' }}>
-                                        <div className="sub-title">Kompatibilitas</div>
-                                        <ul className="dot-list">
-                                            <li>EM Card atau kartu kompatibel EM</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                                <div className="spec-tbl-wrap">
-                                    <div className="sub-title" style={{ marginBottom: '8px' }}>
-                                        Spesifikasi Teknis
-                                    </div>
-                                    <table className="spec-tbl">
-                                        <tbody>
-                                            <tr>
-                                                <td>Tipe Sistem</td>
-                                                <td>Standalone (tanpa komputer)</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Relay Output</td>
-                                                <td>1 Relay, 12V</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Frekuensi Reader</td>
-                                                <td>125 KHz (Proximity)</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Kapasitas Pengguna</td>
-                                                <td>1.000 Kartu</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Waktu Respons</td>
-                                                <td>&lt;= 1 detik</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Jarak Baca Kartu</td>
-                                                <td>5 - 15 cm</td>
-                                            </tr>
-                                            <tr>
-                                                <td>Dimensi Unit</td>
-                                                <td>120 x 78 x 22 mm</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div> */}
-
-                        {/* <div className="sec-label">
-                            <h2>2. Jasa Instalasi &amp; Pelatihan</h2>
-                            <div className="sec-line" />
-                        </div>
-                        <div className="install-row avoid-break">
-                            <div>
-                                <div className="iname">
-                                    Instalasi Akses Pintu + Pelatihan Penggunaan
-                                </div>
-                                <ul className="dot-list">
-                                    <li>
-                                        Jasa instalasi akses pintu drop-bolt / magnet untuk 1 daun
-                                        pintu
-                                    </li>
-                                    <li>Biaya sudah termasuk transport dan akomodasi</li>
-                                    <li>Pelatihan penggunaan sistem untuk pengguna</li>
-                                </ul>
-                            </div>
-                            <div className="iprice">
-                                <div className="pl">Biaya Jasa</div>
-                                <div className="pv">Rp 675.000</div>
-                            </div>
-                        </div> */}
+                            </>
+                        ) : null}
 
                         <div className="sec-label">
                             <h2>Ringkasan Harga</h2>

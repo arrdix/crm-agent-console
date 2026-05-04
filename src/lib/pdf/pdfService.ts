@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import chromium from "@sparticuz/chromium";
 import React from "react";
 import puppeteer, { type LaunchOptions } from "puppeteer-core";
-import { OfferingTemplate, type OfferingData } from "@/lib/pdf/OfferingTemplate";
+import { OfferingTemplate } from "@/lib/pdf/OfferingTemplate";
+import type { OfferingData } from "@/lib/pdf/offering";
 
 const require = createRequire(import.meta.url);
 const localChromeExecutables = [

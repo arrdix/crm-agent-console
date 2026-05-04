@@ -7,6 +7,12 @@ import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { requireCurrentOrganization } from "@/lib/current-company";
 import { indexKnowledgeFileForOrganization } from "@/lib/knowledge-file-upload";
+import {
+  deleteKnowledgeSourceForOrganization,
+  knowledgeTypeLabel,
+  knowledgeTypeSchema,
+  normalizeKnowledgeSourceName,
+} from "@/lib/knowledge-vault";
 
 export type UploadKnowledgeState = {
   status: "idle" | "success" | "error";
@@ -18,14 +24,26 @@ export type TurnAgentOnlineState = {
   message: string;
 };
 
+export type DeleteKnowledgeSourceState = {
+  status: "success" | "error";
+  message: string;
+};
+
 const uploadKnowledgeFileSchema = z.object({
+  knowledgeType: knowledgeTypeSchema,
   sourceName: z.preprocess((value) => (value === null ? undefined : value), z.string().max(240).optional()),
   file: z.instanceof(File),
+});
+
+const deleteKnowledgeSourceSchema = z.object({
+  knowledgeType: knowledgeTypeSchema,
+  sourceName: z.string().transform(normalizeKnowledgeSourceName).pipe(z.string().min(1).max(240)),
 });
 
 export async function uploadKnowledgeFile(_state: UploadKnowledgeState, formData: FormData): Promise<UploadKnowledgeState> {
   const { organization } = await requireCurrentOrganization();
   const parsed = uploadKnowledgeFileSchema.safeParse({
+    knowledgeType: formData.get("knowledgeType"),
     sourceName: formData.get("sourceName"),
     file: formData.get("file"),
   });
@@ -33,13 +51,14 @@ export async function uploadKnowledgeFile(_state: UploadKnowledgeState, formData
   if (!parsed.success) {
     return {
       status: "error",
-      message: "Choose a valid knowledge file before uploading.",
+      message: "Choose a valid knowledge type and file before uploading.",
     };
   }
 
   try {
     const result = await indexKnowledgeFileForOrganization({
       organizationId: organization.id,
+      knowledgeType: parsed.data.knowledgeType,
       sourceName: parsed.data.sourceName,
       file: parsed.data.file,
     });
@@ -53,6 +72,44 @@ export async function uploadKnowledgeFile(_state: UploadKnowledgeState, formData
     return {
       status: "error",
       message: error instanceof Error ? error.message : "Knowledge upload failed.",
+    };
+  }
+}
+
+export async function deleteKnowledgeSource(input: unknown): Promise<DeleteKnowledgeSourceState> {
+  const { organization } = await requireCurrentOrganization();
+  const parsed = deleteKnowledgeSourceSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Choose a valid knowledge source before deleting.",
+    };
+  }
+
+  try {
+    const result = await deleteKnowledgeSourceForOrganization({
+      organizationId: organization.id,
+      knowledgeType: parsed.data.knowledgeType,
+      sourceName: parsed.data.sourceName,
+    });
+    revalidatePath("/vault");
+
+    if (result.deletedCount === 0) {
+      return {
+        status: "error",
+        message: "Knowledge source was not found.",
+      };
+    }
+
+    return {
+      status: "success",
+      message: `Deleted ${result.deletedCount} chunks from ${knowledgeTypeLabel(parsed.data.knowledgeType)}.`,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof Error ? error.message : "Knowledge source could not be deleted.",
     };
   }
 }

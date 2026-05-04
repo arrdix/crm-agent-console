@@ -69,6 +69,11 @@ const pdfTemplates: PdfTemplate[] = [
         {
           id: "MG300-ACCESS",
           name: "Paket Akses Pintu Solution MG300",
+          description: "Paket akses pintu untuk kebutuhan kontrol masuk harian dengan setup yang sederhana.",
+          specs: [
+            "Standalone tanpa komputer",
+            "Mendukung kartu dan PIN",
+          ],
           quantity: 2,
           unitPrice: 1850000,
           imageUrl: "",
@@ -76,6 +81,11 @@ const pdfTemplates: PdfTemplate[] = [
         {
           id: "INSTALL-DOOR",
           name: "Instalasi Akses Pintu + Pelatihan Penggunaan",
+          description: "Paket instalasi on-site yang mencakup pemasangan perangkat dan sesi pelatihan singkat.",
+          specs: [
+            "Termasuk transport dan akomodasi",
+            "Pelatihan penggunaan untuk operator",
+          ],
           quantity: 1,
           unitPrice: 675000,
           imageUrl: "",

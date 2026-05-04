@@ -3,9 +3,14 @@ import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { knowledgeVault } from "@/db/schema";
 import { embedGeminiText } from "@/lib/ai/gemini";
+import type { KnowledgeType } from "@/lib/knowledge-vault";
+
+const knowledgeTypeValues = ["product", "company", "active_promo"] as const;
+const knowledgeTypeSchema = z.enum(knowledgeTypeValues);
 
 const chunkInputSchema = z.object({
   organizationId: z.string().uuid(),
+  knowledgeType: knowledgeTypeSchema,
   sourceName: z.string().min(1).max(240),
   text: z.string().min(1),
   apiKey: z.string().min(1),
@@ -20,6 +25,7 @@ const searchInputSchema = z.object({
 
 export type RetrievedKnowledgeChunk = {
   id: string;
+  knowledgeType: KnowledgeType;
   sourceName: string;
   chunkText: string;
   similarity: number;
@@ -48,7 +54,7 @@ function vectorLiteral(values: number[]) {
 }
 
 export async function indexKnowledgeText(input: z.input<typeof chunkInputSchema>) {
-  const { organizationId, sourceName, text, apiKey } = chunkInputSchema.parse(input);
+  const { organizationId, knowledgeType, sourceName, text, apiKey } = chunkInputSchema.parse(input);
   const db = requireDb();
   const chunks = chunkText(text);
 
@@ -62,6 +68,7 @@ export async function indexKnowledgeText(input: z.input<typeof chunkInputSchema>
       .insert(knowledgeVault)
       .values({
         organizationId,
+        knowledgeType,
         sourceName,
         vectorId,
         chunkText: chunk,
@@ -85,6 +92,7 @@ export async function retrieveKnowledge(input: z.input<typeof searchInputSchema>
   const result = await db.execute<RetrievedKnowledgeChunk>(sql`
     select
       id,
+      knowledge_type as "knowledgeType",
       source_name as "sourceName",
       chunk_text as "chunkText",
       1 - (embedding <=> ${embeddingLiteral}::vector) as similarity

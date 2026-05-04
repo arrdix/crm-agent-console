@@ -61,6 +61,7 @@ function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows:
         tone: qualificationStatusTone(lead.qualificationStatus),
         qualificationScore: lead.intentScore,
         qualificationStatus: {
+          status: lead.qualificationStatus,
           label: qualificationStatusLabel(lead.qualificationStatus),
           tone: qualificationStatusTone(lead.qualificationStatus),
         },

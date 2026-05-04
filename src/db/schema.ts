@@ -34,6 +34,7 @@ export const pipelineRunStatusEnum = pgEnum("pipeline_run_status", ["running", "
 export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running", "success", "failed", "skipped"]);
 export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "superadmin"]);
+export const knowledgeTypeEnum = pgEnum("knowledge_type", ["product", "company", "active_promo"]);
 export const telegramReplyJobStatusEnum = pgEnum("telegram_reply_job_status", [
   "pending",
   "processing",
@@ -191,6 +192,7 @@ export const knowledgeVault = pgTable(
     organizationId: uuid("organization_id")
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
+    knowledgeType: knowledgeTypeEnum("knowledge_type").notNull().default("product"),
     sourceName: varchar("source_name", { length: 240 }).notNull(),
     vectorId: varchar("vector_id", { length: 160 }).notNull(),
     chunkText: text("chunk_text").notNull(),
@@ -201,6 +203,7 @@ export const knowledgeVault = pgTable(
   (table) => [
     uniqueIndex("knowledge_vault_vector_id_unique").on(table.vectorId),
     index("knowledge_vault_organization_id_idx").on(table.organizationId),
+    index("knowledge_vault_organization_type_idx").on(table.organizationId, table.knowledgeType),
     index("knowledge_vault_embedding_idx").using("hnsw", table.embedding.op("vector_cosine_ops")),
   ],
 );

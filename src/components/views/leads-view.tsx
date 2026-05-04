@@ -2,6 +2,7 @@
 
 import { Download, FileText, Filter, X } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import type { CSSProperties } from 'react'
 import { useMemo, useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +12,7 @@ import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { LeadListItem, LeadListResult } from '@/lib/leads'
 import type { Tone } from '@/lib/mock-data'
+import { qualificationStatusColor } from '@/lib/qualification'
 import { actionLog, cn } from '@/lib/utils'
 
 type LeadTab = {
@@ -65,6 +67,28 @@ function getLeadScore(lead: LeadListItem) {
     const score = Number.parseInt(rawScore, 10)
 
     return Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0
+}
+
+function qualificationStyle(lead: LeadListItem): CSSProperties {
+    const colors = qualificationStatusColor(lead.qualificationStatus)
+
+    return {
+        backgroundColor: colors.backgroundColor,
+        borderColor: colors.borderColor,
+        color: colors.textColor,
+    }
+}
+
+function qualificationProgressStyle(lead: LeadListItem): CSSProperties {
+    return {
+        backgroundColor: qualificationStatusColor(lead.qualificationStatus).progressColor,
+    }
+}
+
+function qualificationTextStyle(lead: LeadListItem): CSSProperties {
+    return {
+        color: qualificationStatusColor(lead.qualificationStatus).progressColor,
+    }
 }
 
 function getDocType(doc: string) {
@@ -124,7 +148,12 @@ function LeadCard({
             <div className="flex items-start justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                     <Avatar className="size-11">
-                        <AvatarFallback className={toneSoftClass[lead.tone]}>{initials}</AvatarFallback>
+                        <AvatarFallback
+                            className={cn('border', toneSoftClass[lead.tone])}
+                            style={qualificationStyle(lead)}
+                        >
+                            {initials}
+                        </AvatarFallback>
                     </Avatar>
                     <span className="min-w-0">
                         <span className="block truncate text-xs font-bold leading-tight text-[var(--text)]">
@@ -138,6 +167,7 @@ function LeadCard({
                             'block text-xl font-extrabold leading-none',
                             toneTextClass[lead.tone],
                         )}
+                        style={qualificationTextStyle(lead)}
                     >
                         {score}
                     </span>
@@ -148,11 +178,22 @@ function LeadCard({
             </div>
 
             <div className="mt-5 flex items-center">
-                <Progress value={score} className="h-1" indicatorClassName={toneProgressClass[lead.tone]} />
+                <Progress
+                    value={score}
+                    className="h-1"
+                    indicatorClassName={toneProgressClass[lead.tone]}
+                    indicatorStyle={qualificationProgressStyle(lead)}
+                />
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
-                <Badge tone={lead.tone} className="px-2.5 py-1 text-xs font-bold">{lead.stage}</Badge>
+                <Badge
+                    tone={lead.tone}
+                    className="border px-2.5 py-1 text-xs font-bold"
+                    style={qualificationStyle(lead)}
+                >
+                    {lead.stage}
+                </Badge>
                 <span className="min-w-0 truncate text-right text-xs font-semibold text-[var(--text-subtle)]">
                     {lead.date}
                 </span>
@@ -220,11 +261,16 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                                 'text-2xl font-extrabold leading-none',
                                 toneTextClass[lead.tone],
                             )}
+                            style={qualificationTextStyle(lead)}
                         >
                             {score}
                         </span>
                         <span className="min-w-0">
-                            <Badge tone={lead.tone} className="px-2.5 py-1 text-xs font-bold">
+                            <Badge
+                                tone={lead.tone}
+                                className="border px-2.5 py-1 text-xs font-bold"
+                                style={qualificationStyle(lead)}
+                            >
                                 {lead.stage}
                             </Badge>
                             <span className="mt-1 block text-xs font-semibold text-[var(--text-muted)]">

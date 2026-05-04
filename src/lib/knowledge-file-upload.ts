@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { KnowledgeType } from "@/lib/knowledge-vault";
 import { indexKnowledgeForOrganization, normalizeKnowledgeSourceName, normalizeKnowledgeText } from "@/lib/knowledge-vault";
 
 const supportedExtensions = new Set(["txt", "md", "pdf", "docx"]);
@@ -48,7 +49,12 @@ export async function extractKnowledgeFileText(file: File) {
   return normalizeKnowledgeText(await file.text());
 }
 
-export async function indexKnowledgeFileForOrganization(input: { organizationId: string; sourceName?: string; file: File }) {
+export async function indexKnowledgeFileForOrganization(input: {
+  organizationId: string;
+  knowledgeType: KnowledgeType;
+  sourceName?: string;
+  file: File;
+}) {
   const sourceName = normalizeKnowledgeSourceName(input.sourceName || input.file.name);
 
   if (!sourceName) {
@@ -67,6 +73,7 @@ export async function indexKnowledgeFileForOrganization(input: { organizationId:
 
   return indexKnowledgeForOrganization({
     organizationId: input.organizationId,
+    knowledgeType: input.knowledgeType,
     sourceName,
     text,
   });

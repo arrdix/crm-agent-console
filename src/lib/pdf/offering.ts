@@ -20,6 +20,8 @@ export const offeringDataSchema = z.object({
       z.object({
         id: z.string().trim().min(1),
         name: z.string().trim().min(1),
+        description: z.string().trim().default(""),
+        specs: z.array(z.string().trim().min(1)).default([]),
         quantity: z.number().finite().nonnegative(),
         unitPrice: z.number().finite().nonnegative(),
         imageUrl: z.string(),
@@ -40,6 +42,8 @@ export const offeringDraftSchema = z.object({
       z.object({
         id: z.string().trim().min(1).optional(),
         name: z.string().trim().min(1),
+        description: z.string().trim().default(""),
+        specs: z.array(z.string().trim().min(1)).default([]),
         quantity: z.number().finite().nonnegative().optional(),
         unitPrice: z.number().finite().nonnegative(),
         imageUrl: z.string().optional(),
@@ -49,7 +53,9 @@ export const offeringDraftSchema = z.object({
 });
 
 export type OfferingData = z.infer<typeof offeringDataSchema>;
+export type OfferingDataInput = z.input<typeof offeringDataSchema>;
 export type OfferingDraft = z.infer<typeof offeringDraftSchema>;
+export type OfferingDraftInput = z.input<typeof offeringDraftSchema>;
 
 function addDays(date: Date, days: number) {
   const nextDate = new Date(date);
@@ -92,11 +98,13 @@ export function safeOfferingFilename(value: string) {
   return normalized || "offering";
 }
 
-export function buildOfferingDataFromDraft(draftInput: OfferingDraft, issuedAt = new Date()): OfferingData {
+export function buildOfferingDataFromDraft(draftInput: OfferingDraftInput, issuedAt = new Date()): OfferingData {
   const draft = offeringDraftSchema.parse(draftInput);
   const items = draft.items.map((item) => ({
     id: item.id ?? item.name,
     name: item.name,
+    description: item.description,
+    specs: item.specs,
     quantity: item.quantity ?? 1,
     unitPrice: item.unitPrice,
     imageUrl: item.imageUrl ?? "",
@@ -118,7 +126,7 @@ export function buildOfferingDataFromDraft(draftInput: OfferingDraft, issuedAt =
   };
 }
 
-export async function generateOfferingPdf(data: OfferingData) {
+export async function generateOfferingPdf(data: OfferingDataInput) {
   const parsed = offeringDataSchema.parse(data);
   const pdfBuffer = await generatePdfBuffer(parsed);
   const offerId = safeOfferingFilename(parsed.meta.offerId);

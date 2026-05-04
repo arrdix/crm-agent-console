@@ -39,6 +39,11 @@ export type TraceStepOptions = {
   metadata?: Record<string, unknown>;
 };
 
+export type RecordCompletedStepOptions = TraceStepOptions & {
+  startedAt?: Date;
+  completedAt?: Date;
+};
+
 function truncateSummary(value: string | undefined) {
   if (!value) {
     return undefined;
@@ -159,6 +164,30 @@ export async function finishPipelineRun(run: PipelineTraceRun | null, input: Fin
   }
 }
 
+export async function updatePipelineRunStart(
+  run: PipelineTraceRun | null,
+  startedAt: Date,
+  inputSummary?: string,
+) {
+  if (!run) {
+    return;
+  }
+
+  try {
+    await requireDb()
+      .update(pipelineRuns)
+      .set({
+        startedAt,
+        ...(inputSummary ? { inputSummary: truncateSummary(inputSummary) } : {}),
+      })
+      .where(eq(pipelineRuns.id, run.id));
+
+    run.startedAt = startedAt;
+  } catch (error) {
+    console.error("Pipeline trace run start update failed", error);
+  }
+}
+
 export async function recordSkippedStep(
   run: PipelineTraceRun | null,
   stepName: string,
@@ -185,6 +214,36 @@ export async function recordSkippedStep(
     });
   } catch (error) {
     console.error("Pipeline trace skipped step failed", error);
+  }
+}
+
+export async function recordCompletedStep(
+  run: PipelineTraceRun | null,
+  stepName: string,
+  options: RecordCompletedStepOptions = {},
+) {
+  if (!run) {
+    return;
+  }
+
+  try {
+    const completedAt = options.completedAt ?? new Date();
+    const startedAt = options.startedAt ?? completedAt;
+
+    await requireDb().insert(pipelineSteps).values({
+      runId: run.id,
+      organizationId: run.organizationId,
+      leadId: run.leadId,
+      stepName,
+      status: "success",
+      startedAt,
+      completedAt,
+      durationMs: Math.max(0, completedAt.getTime() - startedAt.getTime()),
+      model: options.model,
+      metadata: sanitizeMetadata(options.metadata),
+    });
+  } catch (error) {
+    console.error("Pipeline trace completed step failed", error);
   }
 }
 
