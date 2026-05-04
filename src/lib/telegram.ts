@@ -52,7 +52,28 @@ export async function sendTelegramDocument(
     return false;
   }
 
-  return true;
+  const result = (await response.json()) as {
+    ok?: boolean;
+    result?: {
+      message_id?: number;
+      document?: {
+        file_id?: string;
+        file_unique_id?: string;
+      };
+    };
+  };
+
+  if (!result.ok) {
+    console.error("Telegram sendDocument was not accepted", result);
+
+    return false;
+  }
+
+  return {
+    messageId: result.result?.message_id ?? null,
+    fileId: result.result?.document?.file_id ?? null,
+    fileUniqueId: result.result?.document?.file_unique_id ?? null,
+  };
 }
 
 export async function setTelegramWebhook(

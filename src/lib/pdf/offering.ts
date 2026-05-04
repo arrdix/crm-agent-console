@@ -5,6 +5,13 @@ const DEFAULT_OFFER_VALIDITY_DAYS = 14;
 const DEFAULT_OFFER_NOTES =
   "Harga mengikuti ketentuan yang berlaku. Penawaran ini berlaku sampai tanggal yang tercantum.";
 
+export const offeringPdfTemplateIdSchema = z.enum([
+  "starter-offer-consultative",
+  "starter-offer-executive",
+  "starter-offer-implementation",
+]);
+export type OfferingPdfTemplateId = z.infer<typeof offeringPdfTemplateIdSchema>;
+
 export const offeringDataSchema = z.object({
   customer: z.object({
     name: z.string().trim().min(1),
@@ -30,6 +37,8 @@ export const offeringDataSchema = z.object({
     .min(1),
   totalAmount: z.number().finite().nonnegative(),
   notes: z.string(),
+  agentName: z.string().trim().min(1).optional(),
+  templateId: offeringPdfTemplateIdSchema.optional(),
 });
 
 export const offeringDraftSchema = z.object({
@@ -98,8 +107,13 @@ export function safeOfferingFilename(value: string) {
   return normalized || "offering";
 }
 
-export function buildOfferingDataFromDraft(draftInput: OfferingDraftInput, issuedAt = new Date()): OfferingData {
+export function buildOfferingDataFromDraft(
+  draftInput: OfferingDraftInput,
+  issuedAt = new Date(),
+  agentName?: string,
+): OfferingData {
   const draft = offeringDraftSchema.parse(draftInput);
+  const normalizedAgentName = agentName?.trim();
   const items = draft.items.map((item) => ({
     id: item.id ?? item.name,
     name: item.name,
@@ -123,6 +137,7 @@ export function buildOfferingDataFromDraft(draftInput: OfferingDraftInput, issue
     items,
     totalAmount: items.reduce((total, item) => total + item.quantity * item.unitPrice, 0),
     notes: DEFAULT_OFFER_NOTES,
+    ...(normalizedAgentName ? { agentName: normalizedAgentName } : {}),
   };
 }
 

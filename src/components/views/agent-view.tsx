@@ -94,6 +94,7 @@ const pdfTemplates: PdfTemplate[] = [
       totalAmount: 4375000,
       notes:
         "Harga berlaku sampai 16 Mei 2026\nTidak termasuk pekerjaan sipil\nGaransi 1 Tahun untuk perangkat utama\nHarga belum termasuk PPN",
+      agentName: "Zenith Technology",
     },
   },
 ];

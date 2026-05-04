@@ -15,7 +15,14 @@ import {
   updatePipelineRunStart,
   type PipelineTraceRun,
 } from "@/lib/ai/pipeline-trace";
-import { buildOfferingDataFromDraft, generateOfferingPdf } from "@/lib/pdf/offering";
+import { resolveDefaultDocumentTemplate, type DocumentTemplateType } from "@/lib/document-templates";
+import { buildInvoiceDataFromDraft, generateInvoicePdf, type InvoicePdfTemplateId } from "@/lib/pdf/invoice";
+import { buildOfferingDataFromDraft, generateOfferingPdf, type OfferingPdfTemplateId } from "@/lib/pdf/offering";
+import {
+  buildPromotionalDataFromDraft,
+  generatePromotionalPdf,
+  type PromotionalPdfTemplateId,
+} from "@/lib/pdf/promotional";
 import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
 
 export const AGENT_REPLY_DEBOUNCE_MS = 1 * 60 * 1000;
@@ -337,71 +344,149 @@ async function finishTelegramReplyJob(job: TelegramReplyJobClaim, status: "succe
   `);
 }
 
-async function handleOfferingPdf(input: {
+function documentCaption(documentType: DocumentTemplateType) {
+  if (documentType === "invoice") {
+    return "Berikut invoice-nya.";
+  }
+
+  if (documentType === "promotional_letter") {
+    return "Berikut surat promosinya.";
+  }
+
+  return "Berikut surat penawaran produknya.";
+}
+
+function documentActionName(documentType: DocumentTemplateType) {
+  if (documentType === "invoice") {
+    return "generate_invoice_pdf";
+  }
+
+  if (documentType === "promotional_letter") {
+    return "generate_promotional_pdf";
+  }
+
+  return "generate_offering_pdf";
+}
+
+async function handleDocumentPdf(input: {
   organization: typeof organizations.$inferSelect;
   leadId: string;
   chatId: number;
   result: PipelineResult;
   traceRun: PipelineTraceRun | null;
 }) {
-  if (input.result.offerAction?.type !== "generate_pdf") {
+  if (input.result.documentAction?.type !== "generate_pdf") {
     return;
   }
 
-  const offerAction = input.result.offerAction;
+  const documentAction = input.result.documentAction;
 
   try {
     const pdfResult = await traceStep(
       input.traceRun,
-      "offer_pdf_generation",
+      "document_pdf_generation",
       {
         metadata: {
-          offerActionType: offerAction.type,
-          itemCount: offerAction.offerData.items.length,
+          documentActionType: documentAction.type,
+          documentType: documentAction.documentType,
+          itemCount: documentAction.documentData.items.length,
         },
       },
       async () => {
-        const offeringData = buildOfferingDataFromDraft(offerAction.offerData);
-        const { filename, pdfBuffer } = await generateOfferingPdf(offeringData);
+        const selectedTemplate = await resolveDefaultDocumentTemplate({
+          organizationId: input.organization.id,
+          documentType: documentAction.documentType,
+        });
+        const issuedAt = new Date();
+        let filename: string;
+        let pdfBuffer: Buffer;
+        let documentNumber: string;
+
+        if (documentAction.documentType === "invoice") {
+          const invoiceData = buildInvoiceDataFromDraft(documentAction.documentData, issuedAt, input.organization.name);
+          const renderedData = { ...invoiceData, templateId: selectedTemplate.starterTemplateId as InvoicePdfTemplateId };
+          const generated = await generateInvoicePdf(renderedData);
+
+          filename = generated.filename;
+          pdfBuffer = generated.pdfBuffer;
+          documentNumber = invoiceData.meta.invoiceNumber;
+        } else if (documentAction.documentType === "promotional_letter") {
+          const promotionalData = buildPromotionalDataFromDraft(documentAction.documentData, issuedAt, input.organization.name);
+          const renderedData = {
+            ...promotionalData,
+            templateId: selectedTemplate.starterTemplateId as PromotionalPdfTemplateId,
+          };
+          const generated = await generatePromotionalPdf(renderedData);
+
+          filename = generated.filename;
+          pdfBuffer = generated.pdfBuffer;
+          documentNumber = promotionalData.meta.offerId;
+        } else {
+          const offeringData = buildOfferingDataFromDraft(documentAction.documentData, issuedAt, input.organization.name);
+          const renderedData = { ...offeringData, templateId: selectedTemplate.starterTemplateId as OfferingPdfTemplateId };
+          const generated = await generateOfferingPdf(renderedData);
+
+          filename = generated.filename;
+          pdfBuffer = generated.pdfBuffer;
+          documentNumber = offeringData.meta.offerId;
+        }
+
         const sentDocument = await sendTelegramDocument(
           input.organization.telegramBotToken,
           input.chatId,
           pdfBuffer,
           filename,
-          "Berikut surat penawaran produknya.",
+          documentCaption(documentAction.documentType),
         );
 
         if (!sentDocument) {
           throw new Error("Telegram sendDocument returned false.");
         }
 
-        return { filename, offerId: offeringData.meta.offerId };
+        return {
+          documentNumber,
+          documentType: documentAction.documentType,
+          filename,
+          generatedDocumentId: sentDocument.messageId,
+          telegramFileId: sentDocument.fileId,
+          telegramFileUniqueId: sentDocument.fileUniqueId,
+          templateId: selectedTemplate.templateId,
+          starterTemplateId: selectedTemplate.starterTemplateId,
+          templateName: selectedTemplate.templateName,
+        };
       },
     );
 
     await requireDb().insert(messages).values({
       leadId: input.leadId,
       organizationId: input.organization.id,
-      content: `Offering PDF sent: ${pdfResult.filename}`,
+      content: `PDF document sent: ${pdfResult.filename}`,
       sender: "ai",
       metadata: {
-        action: "generate_offering_pdf",
+        action: documentActionName(pdfResult.documentType),
+        documentType: pdfResult.documentType,
         filename: pdfResult.filename,
-        offerId: pdfResult.offerId,
+        generatedDocumentId: pdfResult.generatedDocumentId,
+        documentNumber: pdfResult.documentNumber,
+        templateId: pdfResult.templateId,
+        starterTemplateId: pdfResult.starterTemplateId,
+        templateName: pdfResult.templateName,
+        telegramFileId: pdfResult.telegramFileId,
+        telegramFileUniqueId: pdfResult.telegramFileUniqueId,
       },
     });
   } catch (error) {
-    console.error("Offering PDF action failed", error);
+    console.error("Document PDF action failed", error);
 
     await sendTelegramMessage(
       input.organization.telegramBotToken,
       input.chatId,
-      "Maaf kak, surat penawarannya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
+      "Maaf kak, PDF-nya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
     );
 
     await finishPipelineRun(input.traceRun, {
       status: "failed",
-      outputSummary: `Generated ${input.result.replyMessages?.length ?? 0} reply message(s), but offering PDF failed.`,
+      outputSummary: `Generated ${input.result.replyMessages?.length ?? 0} reply message(s), but document PDF failed.`,
       errorSummary: summarizeError(error),
     });
 
@@ -562,7 +647,7 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
   }
 
   try {
-    await handleOfferingPdf({
+    await handleDocumentPdf({
       organization: batch.organization,
       leadId: batch.lead.id,
       chatId,
@@ -577,7 +662,7 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
 
   await finishPipelineRun(traceRun, {
     status: "success",
-    outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s); offer action ${result.offerAction?.type ?? "none"}.`,
+    outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s); document action ${result.documentAction?.type ?? "none"}.`,
   });
   await finishTelegramReplyJob(job, "succeeded");
 

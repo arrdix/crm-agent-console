@@ -35,6 +35,11 @@ export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running",
 export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "superadmin"]);
 export const knowledgeTypeEnum = pgEnum("knowledge_type", ["product", "company", "active_promo"]);
+export const documentTemplateTypeEnum = pgEnum("document_template_type", [
+  "offering_letter",
+  "invoice",
+  "promotional_letter",
+]);
 export const telegramReplyJobStatusEnum = pgEnum("telegram_reply_job_status", [
   "pending",
   "processing",
@@ -205,6 +210,27 @@ export const knowledgeVault = pgTable(
     index("knowledge_vault_organization_id_idx").on(table.organizationId),
     index("knowledge_vault_organization_type_idx").on(table.organizationId, table.knowledgeType),
     index("knowledge_vault_embedding_idx").using("hnsw", table.embedding.op("vector_cosine_ops")),
+  ],
+);
+
+export const documentTemplates = pgTable(
+  "document_templates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    documentType: documentTemplateTypeEnum("document_type").notNull(),
+    starterTemplateId: varchar("starter_template_id", { length: 120 }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description").notNull().default(""),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("document_templates_organization_id_idx").on(table.organizationId),
+    index("document_templates_organization_type_idx").on(table.organizationId, table.documentType),
   ],
 );
 

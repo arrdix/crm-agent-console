@@ -1,6 +1,17 @@
 import { TemplatesView } from '@/components/views/templates-view'
-import { documentTemplates } from '@/lib/mock-data'
+import { requireCurrentOrganization } from '@/lib/current-company'
+import { listDocumentTemplatesForOrganization } from '@/lib/document-templates'
+import { starterDocumentTemplates } from '@/lib/template-starters'
 
-export default function TemplatesPage() {
-    return <TemplatesView mode="library" templates={documentTemplates} />
+export default async function TemplatesPage() {
+    const { organization } = await requireCurrentOrganization()
+    const templates = await listDocumentTemplatesForOrganization(organization.id)
+
+    return (
+        <TemplatesView
+            mode="library"
+            starters={starterDocumentTemplates}
+            templates={templates}
+        />
+    )
 }

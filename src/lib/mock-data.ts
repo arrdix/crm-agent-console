@@ -38,6 +38,20 @@ export type MockDocumentTemplate = {
   updatedAt: string;
 };
 
+export type StarterDocumentTemplateType = Exclude<DocumentTemplateType, "custom">;
+
+export type MockStarterDocumentTemplate = {
+  id: string;
+  documentType: StarterDocumentTemplateType;
+  name: string;
+  description: string;
+  accent: string;
+  templateJson: {
+    description: string;
+    elements: DocumentTemplateElement[];
+  };
+};
+
 export const metrics = [
   { label: "Active conversations", value: "47", delta: "+12%", tone: "accent" as Tone, data: [40, 55, 45, 60, 52, 70, 65, 80, 72, 88, 76, 92] },
   { label: "Qualified leads", value: "34%", delta: "+8%", tone: "success" as Tone, data: [30, 28, 35, 42, 38, 50, 45, 55, 60, 52, 68, 74] },
@@ -186,5 +200,173 @@ export const documentTemplates: MockDocumentTemplate[] = [
     isDefault: false,
     createdAt: "2026-02-14T09:30:00.000Z",
     updatedAt: "2026-04-12T08:15:00.000Z",
+  },
+];
+
+export const starterDocumentTemplates: MockStarterDocumentTemplate[] = [
+  {
+    id: "starter-offer-consultative",
+    documentType: "offering_letter",
+    name: "Proposal konsultatif",
+    description: "Proposal yang hangat dan berorientasi relasi, berisi konteks pelanggan, rekomendasi, tabel paket, dan penutup persetujuan.",
+    accent: "Konsultatif",
+    templateJson: {
+      description: "Disiapkan setelah penggalian kebutuhan untuk menjelaskan kecocokan sebelum detail komersial.",
+      elements: [
+        { id: "starter-offer-consultative-title", kind: "heading", label: "Judul", content: "Proposal untuk {{company_name}}" },
+        { id: "starter-offer-consultative-recipient", kind: "paragraph", label: "Penerima", content: "Disiapkan untuk {{lead_name}} di {{company_name}}." },
+        { id: "starter-offer-consultative-intro", kind: "paragraph", label: "Pembuka", content: "Halo {{lead_name}}, terima kasih sudah berbagi tentang area yang ingin ditingkatkan oleh {{company_name}} dalam alur kerja pelanggan. Berdasarkan percakapan tersebut, proposal ini berfokus pada paket yang menurut kami memberikan jalur paling jelas untuk dijalankan." },
+        { id: "starter-offer-consultative-fit", kind: "paragraph", label: "Rekomendasi", content: "Kami merekomendasikan untuk memulai dengan paket di bawah ini karena cakupannya jelas, memberikan kemampuan inti terlebih dahulu kepada tim Anda, dan tetap membuka ruang untuk berkembang setelah alur kerja terbukti berjalan." },
+        { id: "starter-offer-consultative-table", kind: "table", label: "Paket yang direkomendasikan", content: "{{offer_items_table}}" },
+        { id: "starter-offer-consultative-next", kind: "paragraph", label: "Alur persetujuan", content: "Proposal ini berlaku sampai {{offer_valid_until}}. Jika paket ini sudah sesuai, persetujuan dapat dikonfirmasi melalui balasan dan kami akan menyiapkan langkah berikutnya." },
+        { id: "starter-offer-consultative-signature", kind: "signature", label: "Tanda tangan", content: "{{sender_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-offer-executive",
+    documentType: "offering_letter",
+    name: "Ringkasan eksekutif",
+    description: "Tata letak singkat untuk pengambil keputusan, berfokus pada anggaran, cakupan, dan jadwal panggilan berikutnya.",
+    accent: "Ringkas",
+    templateJson: {
+      description: "Penawaran ringkas untuk pembeli yang membutuhkan syarat komersial utama terlebih dahulu.",
+      elements: [
+        { id: "starter-offer-executive-title", kind: "heading", label: "Judul", content: "Penawaran komersial untuk {{company_name}}" },
+        { id: "starter-offer-executive-summary", kind: "paragraph", label: "Ringkasan", content: "Dokumen ini merangkum cakupan yang disepakati, periode implementasi, dan syarat komersial." },
+        { id: "starter-offer-executive-table", kind: "table", label: "Komersial", content: "{{offer_items_table}}" },
+        { id: "starter-offer-executive-total", kind: "paragraph", label: "Total", content: "Estimasi investasi: {{offer_total}}" },
+        { id: "starter-offer-executive-signature", kind: "signature", label: "Persetujuan", content: "Disiapkan oleh {{agent_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-offer-implementation",
+    documentType: "offering_letter",
+    name: "Paket implementasi",
+    description: "Penawaran dari calon pelanggan menuju rapat awal, berisi langkah orientasi awal dan tabel hasil kerja.",
+    accent: "Implementasi",
+    templateJson: {
+      description: "Cocok untuk penawaran yang mencakup penyiapan, integrasi, dan dukungan implementasi.",
+      elements: [
+        { id: "starter-offer-implementation-title", kind: "heading", label: "Judul", content: "Penawaran implementasi untuk {{lead_name}}" },
+        { id: "starter-offer-implementation-plan", kind: "paragraph", label: "Rencana", content: "Kami akan mengonfigurasi alur kerja yang diminta dan menyiapkan tim Anda untuk mulai beroperasi." },
+        { id: "starter-offer-implementation-table", kind: "table", label: "Hasil kerja", content: "{{offer_items_table}}" },
+        { id: "starter-offer-implementation-meeting", kind: "paragraph", label: "Rapat awal", content: "Rekomendasi rapat awal: {{next_meeting_time}}" },
+        { id: "starter-offer-implementation-signature", kind: "signature", label: "Penanggung jawab", content: "{{sender_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-promo-seasonal",
+    documentType: "promotional_letter",
+    name: "Promo seasonal",
+    description: "Surat promosi berbasis kampanye dengan jendela promo, penekanan expiry, tabel paket, dan CTA yang jelas.",
+    accent: "Kampanye",
+    templateJson: {
+      description: "Cocok untuk warm lead saat promosi berjalan dalam periode terbatas.",
+      elements: [
+        { id: "starter-promo-seasonal-title", kind: "heading", label: "Headline", content: "Promo terbatas untuk {{company_name}}" },
+        { id: "starter-promo-seasonal-intro", kind: "paragraph", label: "Pembuka", content: "Halo {{lead_name}}, kami menyiapkan paket promosi ini sebagai tindak lanjut dari minat yang sudah disampaikan." },
+        { id: "starter-promo-seasonal-offer", kind: "paragraph", label: "Periode promo", content: "Periode promo berlaku sampai {{offer_valid_until}}." },
+        { id: "starter-promo-seasonal-table", kind: "table", label: "Paket promosi", content: "{{offer_items_table}}" },
+        { id: "starter-promo-seasonal-close", kind: "paragraph", label: "CTA", content: "Jika paket ini sesuai, balas konfirmasi sebelum periode promo berakhir agar tim kami dapat mengamankan alokasi dan langkah aktivasi." },
+        { id: "starter-promo-seasonal-signature", kind: "signature", label: "Tanda tangan", content: "{{sender_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-promo-winback",
+    documentType: "promotional_letter",
+    name: "Win-back lead",
+    description: "Surat reaktivasi yang ringkas untuk lead dorman, dengan paket lebih ringan dan langkah lanjut sederhana.",
+    accent: "Reaktivasi",
+    templateJson: {
+      description: "Dipakai saat membuka kembali percakapan lama atau peluang yang sempat tertunda.",
+      elements: [
+        { id: "starter-promo-winback-title", kind: "heading", label: "Headline", content: "{{lead_name}}, kami siapkan opsi yang lebih ringan" },
+        { id: "starter-promo-winback-body", kind: "paragraph", label: "Catatan reaktivasi", content: "Kami memahami percakapan sebelumnya sempat berhenti. Karena itu, paket ini dibuat lebih sederhana agar lebih mudah ditinjau kembali oleh {{company_name}}." },
+        { id: "starter-promo-winback-summary", kind: "paragraph", label: "Ringkasan", content: "Paket ini berlaku sampai {{offer_valid_until}} dan dapat dikonfirmasi tanpa mengulang proses dari awal." },
+        { id: "starter-promo-winback-table", kind: "table", label: "Opsi reaktivasi", content: "{{offer_items_table}}" },
+        { id: "starter-promo-winback-close", kind: "paragraph", label: "Langkah lanjut", content: "Balas dengan paket yang ingin diprioritaskan, lalu {{sender_name}} akan menyiapkan langkah berikutnya." },
+        { id: "starter-promo-winback-signature", kind: "signature", label: "Tanda tangan", content: "{{sender_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-promo-partner",
+    documentType: "promotional_letter",
+    name: "Referral partner",
+    description: "Surat promosi berbasis referral dengan pengakuan sumber lead, framing relasi, tabel paket, dan tanda tangan.",
+    accent: "Referral",
+    templateJson: {
+      description: "Cocok untuk lead yang datang dari partner, pelanggan lama, atau jaringan referral.",
+      elements: [
+        { id: "starter-promo-partner-title", kind: "heading", label: "Headline", content: "Tindak lanjut referral untuk {{company_name}}" },
+        { id: "starter-promo-partner-source", kind: "paragraph", label: "Sumber", content: "Terima kasih sudah terhubung melalui {{lead_source}}." },
+        { id: "starter-promo-partner-intro", kind: "paragraph", label: "Pembuka", content: "Halo {{lead_name}}, kami menyiapkan ringkasan paket ini agar {{company_name}} dapat meninjau opsi yang relevan dengan konteks referral tersebut." },
+        { id: "starter-promo-partner-table", kind: "table", label: "Paket referral", content: "{{offer_items_table}}" },
+        { id: "starter-promo-partner-validity", kind: "paragraph", label: "Validitas", content: "Penawaran ini berlaku sampai {{offer_valid_until}}." },
+        { id: "starter-promo-partner-close", kind: "paragraph", label: "Langkah lanjut", content: "Kami siap melanjutkan dengan proses yang paling nyaman bagi tim Anda." },
+        { id: "starter-promo-partner-signature", kind: "signature", label: "Tanda tangan", content: "{{sender_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-invoice-ledger",
+    documentType: "invoice",
+    name: "Invoice Ledger",
+    description: "Standard invoice klasik dengan tabel sebagai pusat dokumen, garis tipis, detail penerima, total, dan catatan pembayaran.",
+    accent: "Ledger",
+    templateJson: {
+      description: "Invoice formal B2B yang familiar bagi tim keuangan dan mudah diaudit.",
+      elements: [
+        { id: "starter-invoice-ledger-title", kind: "heading", label: "Judul", content: "Invoice {{invoice_number}}" },
+        { id: "starter-invoice-ledger-bill-to", kind: "paragraph", label: "Ditagihkan kepada", content: "Ditagihkan kepada {{company_name}} di {{company_address}}." },
+        { id: "starter-invoice-ledger-meta", kind: "paragraph", label: "Tanggal", content: "Terbit {{today_date}} dan jatuh tempo {{invoice_due_date}}." },
+        { id: "starter-invoice-ledger-table", kind: "table", label: "Rincian tagihan", content: "{{invoice_items_table}}" },
+        { id: "starter-invoice-ledger-total", kind: "paragraph", label: "Total", content: "Total tagihan: {{invoice_total}}" },
+        { id: "starter-invoice-ledger-notes", kind: "paragraph", label: "Catatan pembayaran", content: "{{payment_notes}}" },
+        { id: "starter-invoice-ledger-signature", kind: "signature", label: "Penanggung jawab", content: "{{agent_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-invoice-studio",
+    documentType: "invoice",
+    name: "Invoice Studio",
+    description: "Standard invoice modern editorial dengan whitespace lega, tipografi kuat, dan blok total yang menonjol.",
+    accent: "Studio",
+    templateJson: {
+      description: "Invoice premium untuk bisnis jasa, agency, konsultan, atau vendor yang ingin tampil lebih editorial.",
+      elements: [
+        { id: "starter-invoice-studio-title", kind: "heading", label: "Judul", content: "Invoice {{invoice_number}}" },
+        { id: "starter-invoice-studio-bill-to", kind: "paragraph", label: "Ditagihkan kepada", content: "Ditagihkan kepada {{company_name}} untuk pekerjaan yang sudah diselesaikan." },
+        { id: "starter-invoice-studio-meta", kind: "paragraph", label: "Tanggal", content: "Terbit {{today_date}} dan jatuh tempo {{invoice_due_date}}." },
+        { id: "starter-invoice-studio-table", kind: "table", label: "Item tagihan", content: "{{invoice_items_table}}" },
+        { id: "starter-invoice-studio-total", kind: "paragraph", label: "Total", content: "Total tagihan: {{invoice_total}}" },
+        { id: "starter-invoice-studio-notes", kind: "paragraph", label: "Catatan pembayaran", content: "{{payment_notes}}" },
+        { id: "starter-invoice-studio-signature", kind: "signature", label: "Penanggung jawab", content: "{{agent_name}}" },
+      ],
+    },
+  },
+  {
+    id: "starter-invoice-bureau",
+    documentType: "invoice",
+    name: "Invoice Bureau",
+    description: "Standard invoice administratif yang tegas, efisien, dan cepat dipindai untuk procurement serta operasional.",
+    accent: "Bureau",
+    templateJson: {
+      description: "Invoice kantor profesional dengan susunan informasi yang padat dan mudah diproses.",
+      elements: [
+        { id: "starter-invoice-bureau-title", kind: "heading", label: "Judul", content: "Invoice {{invoice_number}}" },
+        { id: "starter-invoice-bureau-bill-to", kind: "paragraph", label: "Ditagihkan kepada", content: "Ditagihkan kepada {{company_name}} di {{company_address}}." },
+        { id: "starter-invoice-bureau-meta", kind: "paragraph", label: "Tanggal", content: "Terbit {{today_date}} dan jatuh tempo {{invoice_due_date}}." },
+        { id: "starter-invoice-bureau-table", kind: "table", label: "Rincian tagihan", content: "{{invoice_items_table}}" },
+        { id: "starter-invoice-bureau-total", kind: "paragraph", label: "Total", content: "Total tagihan: {{invoice_total}}" },
+        { id: "starter-invoice-bureau-notes", kind: "paragraph", label: "Catatan pembayaran", content: "{{payment_notes}}" },
+        { id: "starter-invoice-bureau-signature", kind: "signature", label: "Penanggung jawab", content: "{{agent_name}}" },
+      ],
+    },
   },
 ];

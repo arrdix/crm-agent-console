@@ -3,8 +3,12 @@ import { existsSync } from "node:fs";
 import chromium from "@sparticuz/chromium";
 import React from "react";
 import puppeteer, { type LaunchOptions } from "puppeteer-core";
+import { InvoiceTemplate } from "@/lib/pdf/InvoiceTemplate";
 import { OfferingTemplate } from "@/lib/pdf/OfferingTemplate";
+import { PromotionalTemplate } from "@/lib/pdf/PromotionalTemplate";
+import type { InvoiceData } from "@/lib/pdf/invoice";
 import type { OfferingData } from "@/lib/pdf/offering";
+import type { PromotionalData } from "@/lib/pdf/promotional";
 
 const require = createRequire(import.meta.url);
 const localChromeExecutables = [
@@ -64,11 +68,9 @@ async function browserLaunchOptions(): Promise<LaunchOptions> {
   };
 }
 
-export async function generatePdfBuffer(data: OfferingData): Promise<Buffer> {
+async function renderPdfBuffer(element: React.ReactElement): Promise<Buffer> {
   const { renderToStaticMarkup } = require("react-dom/server") as typeof import("react-dom/server");
-  const html = `<!doctype html>${renderToStaticMarkup(
-    React.createElement(OfferingTemplate, { data }),
-  )}`;
+  const html = `<!doctype html>${renderToStaticMarkup(element)}`;
 
   const browser = await puppeteer.launch(await browserLaunchOptions());
 
@@ -95,6 +97,18 @@ export async function generatePdfBuffer(data: OfferingData): Promise<Buffer> {
   } finally {
     await browser.close();
   }
+}
+
+export async function generatePdfBuffer(data: OfferingData): Promise<Buffer> {
+  return renderPdfBuffer(React.createElement(OfferingTemplate, { data }));
+}
+
+export async function generateInvoicePdfBuffer(data: InvoiceData): Promise<Buffer> {
+  return renderPdfBuffer(React.createElement(InvoiceTemplate, { data }));
+}
+
+export async function generatePromotionalPdfBuffer(data: PromotionalData): Promise<Buffer> {
+  return renderPdfBuffer(React.createElement(PromotionalTemplate, { data }));
 }
 
 export type { OfferingData };

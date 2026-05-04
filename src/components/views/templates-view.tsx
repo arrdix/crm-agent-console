@@ -38,6 +38,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import {
+    deleteDocumentTemplateForm,
+    duplicateDocumentTemplateForm,
+    setDefaultDocumentTemplateForm,
+} from '@/app/(dashboard)/templates/actions'
+import type {
+    DocumentTemplateView,
+    DocumentTemplateType as PersistedDocumentTemplateType,
+} from '@/lib/document-templates'
 import { useToast } from '@/components/ui/toast-provider'
 import type {
     DocumentTemplateElement,
@@ -45,12 +54,14 @@ import type {
     MockDocumentTemplate,
     Tone,
 } from '@/lib/mock-data'
+import type { StarterDocumentTemplatePreset } from '@/lib/template-starters'
 import { actionLog, cn } from '@/lib/utils'
 
 type TemplatesViewProps =
     | {
         mode: 'library'
-        templates: MockDocumentTemplate[]
+        starters: StarterDocumentTemplatePreset[]
+        templates: DocumentTemplateView[]
       }
     | {
         mode: 'editor'
@@ -183,17 +194,10 @@ function TemplateTypeBadge({ type }: { type: DocumentTemplateType }) {
 
 function TemplateCard({
     template,
-    onDelete,
-    onDuplicate,
-    onSetDefault,
 }: {
-    template: MockDocumentTemplate
-    onDelete: (templateId: string) => void
-    onDuplicate: (templateId: string) => void
-    onSetDefault: (templateId: string) => void
+    template: DocumentTemplateView
 }) {
     const router = useRouter()
-    const { pushToast } = useToast()
     const typeOption = getTypeOption(template.documentType)
     const TypeIcon = typeOption.icon
 
@@ -266,38 +270,34 @@ function TemplateCard({
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                            <DropdownMenuItem
-                                onClick={() => {
-                                    // TODO: Replace mock duplicate behavior with document_templates persistence.
-                                    onDuplicate(template.id)
-                                    pushToast({ title: 'Template duplicated', description: template.name })
-                                }}
-                            >
-                                <CopyPlus className="size-4" />
-                                Duplicate
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() => {
-                                    // TODO: Replace mock default behavior with document_templates update logic.
-                                    onSetDefault(template.id)
-                                    pushToast({ title: 'Default template updated', description: template.name })
-                                }}
-                            >
-                                <Star className="size-4" />
-                                Set as default
-                            </DropdownMenuItem>
+                            <form action={duplicateDocumentTemplateForm}>
+                                <input type="hidden" name="templateId" value={template.id} />
+                                <DropdownMenuItem asChild>
+                                    <button type="submit" className="flex w-full items-center gap-2">
+                                        <CopyPlus className="size-4" />
+                                        Duplicate
+                                    </button>
+                                </DropdownMenuItem>
+                            </form>
+                            <form action={setDefaultDocumentTemplateForm}>
+                                <input type="hidden" name="templateId" value={template.id} />
+                                <DropdownMenuItem asChild>
+                                    <button type="submit" className="flex w-full items-center gap-2" disabled={template.isDefault}>
+                                        <Star className="size-4" />
+                                        Set as default
+                                    </button>
+                                </DropdownMenuItem>
+                            </form>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => {
-                                    // TODO: Replace mock delete behavior with guarded document_templates deletion.
-                                    onDelete(template.id)
-                                    pushToast({ title: 'Template removed from mock list', description: template.name })
-                                }}
-                            >
-                                <Trash2 className="size-4" />
-                                Delete
-                            </DropdownMenuItem>
+                            <form action={deleteDocumentTemplateForm}>
+                                <input type="hidden" name="templateId" value={template.id} />
+                                <DropdownMenuItem variant="destructive" asChild>
+                                    <button type="submit" className="flex w-full items-center gap-2">
+                                        <Trash2 className="size-4" />
+                                        Delete
+                                    </button>
+                                </DropdownMenuItem>
+                            </form>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -400,7 +400,7 @@ function EmptyTemplateState() {
             </div>
             <h3 className="text-sm font-semibold text-[var(--text)]">No templates match</h3>
             <p className="mt-1 max-w-sm text-xs leading-5 text-[var(--text-muted)]">
-                Adjust the search or create a new PDF template from the mock editor.
+                Adjust the search or create a new PDF template from a starter layout.
             </p>
             <Button asChild className="mt-5" icon={<Plus className="size-3.5" />}>
                 <Link href="/templates/new">New Template</Link>
@@ -409,14 +409,17 @@ function EmptyTemplateState() {
     )
 }
 
-function TemplateLibrary({ templates }: { templates: MockDocumentTemplate[] }) {
-    const [items, setItems] = useState(templates)
+function TemplateLibrary({
+    templates,
+}: {
+    templates: DocumentTemplateView[]
+}) {
     const [query, setQuery] = useState('')
-    const [selectedType, setSelectedType] = useState<DocumentTemplateType | 'all'>('all')
+    const [selectedType, setSelectedType] = useState<PersistedDocumentTemplateType | 'all'>('all')
     const normalizedQuery = query.trim().toLowerCase()
     const visibleTemplates = useMemo(
         () =>
-            items.filter((template) => {
+            templates.filter((template) => {
                 const matchesType =
                     selectedType === 'all' || template.documentType === selectedType
                 const matchesQuery =
@@ -425,7 +428,7 @@ function TemplateLibrary({ templates }: { templates: MockDocumentTemplate[] }) {
 
                 return matchesType && matchesQuery
             }),
-        [items, normalizedQuery, selectedType],
+        [templates, normalizedQuery, selectedType],
     )
 
     return (
@@ -434,7 +437,7 @@ function TemplateLibrary({ templates }: { templates: MockDocumentTemplate[] }) {
                 <div>
                     <h2 className="text-[14px] font-semibold text-[var(--text)]">PDF Templates</h2>
                     <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
-                        Build reusable document layouts for offers, invoices, promotions, and custom PDFs.
+                        Build reusable document layouts for offers, invoices, and promotions.
                     </p>
                 </div>
                 <Button asChild icon={<Plus className="size-3.5" />}>
@@ -460,11 +463,11 @@ function TemplateLibrary({ templates }: { templates: MockDocumentTemplate[] }) {
                     </div>
                     <Tabs
                         value={selectedType}
-                        onValueChange={(value) => setSelectedType(value as DocumentTemplateType | 'all')}
+                        onValueChange={(value) => setSelectedType(value as PersistedDocumentTemplateType | 'all')}
                         className="min-w-0"
                     >
                         <TabsList>
-                            {templateTypeOptions.map((option) => (
+                            {templateTypeOptions.filter((option) => option.value !== 'custom').map((option) => (
                                 <TabsTrigger key={option.value} value={option.value} className="px-3">
                                     {option.label}
                                 </TabsTrigger>
@@ -477,39 +480,7 @@ function TemplateLibrary({ templates }: { templates: MockDocumentTemplate[] }) {
             {visibleTemplates.length > 0 ? (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     {visibleTemplates.map((template) => (
-                        <TemplateCard
-                            key={template.id}
-                            template={template}
-                            onDuplicate={(templateId) => {
-                                const template = items.find((item) => item.id === templateId)
-
-                                if (!template) {
-                                    return
-                                }
-
-                                setItems((current) => [
-                                    {
-                                        ...template,
-                                        id: `${template.id}-copy-${Date.now()}`,
-                                        name: `${template.name} Copy`,
-                                        isDefault: false,
-                                        updatedAt: new Date().toISOString(),
-                                    },
-                                    ...current,
-                                ])
-                            }}
-                            onSetDefault={(templateId) => {
-                                setItems((current) =>
-                                    current.map((item) => ({
-                                        ...item,
-                                        isDefault: item.id === templateId,
-                                    })),
-                                )
-                            }}
-                            onDelete={(templateId) => {
-                                setItems((current) => current.filter((item) => item.id !== templateId))
-                            }}
-                        />
+                        <TemplateCard key={template.id} template={template} />
                     ))}
                 </div>
             ) : (

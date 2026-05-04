@@ -59,7 +59,7 @@ export type PipelineResult = {
   reason?: string;
   leadId: string;
   replyMessages?: string[];
-  offerAction?: AgentReplyOutput["offerAction"];
+  documentAction?: AgentReplyOutput["documentAction"];
 };
 
 export type RecordedIncomingMessage = {
@@ -360,7 +360,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
 
     return {
       messages: ["Hi! Thanks for reaching out. How can I help you today?"],
-      offerAction: { type: "none" as const },
+      documentAction: { type: "none" as const },
     };
   });
 
@@ -386,7 +386,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
     dropped: false,
     leadId: lead.id,
     replyMessages: reply.messages,
-    offerAction: reply.offerAction,
+    documentAction: reply.documentAction,
   };
 }
 
