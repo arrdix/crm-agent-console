@@ -1,5 +1,3 @@
-import { FileSearch } from 'lucide-react'
-
 type EmptyStateProps = {
     title: string
     description: string

@@ -18,7 +18,7 @@ type TracesViewProps = {
   runs: PipelineTraceRunView[];
 };
 
-const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_MS = 5_000;
 const PUSHER_NEW_TRACE_EVENT = "trace:new";
 const TERMINAL_RUN_STATUSES = new Set<PipelineTraceRunView["status"]>(["success", "failed", "dropped"]);
 
@@ -146,7 +146,7 @@ function statusText(status: PipelineTraceRunView["status"] | PipelineTraceStepVi
 
 function StatusIcon({ status }: { status: PipelineTraceRunView["status"] | PipelineTraceStepView["status"] }) {
   if (status === "running") {
-    return <Loader2 className="size-3.5 animate-spin text-[var(--accent)]" />;
+    return <Loader2 className="size-3.5 animate-spin text-[var(--text-muted)]" />;
   }
 
   if (status === "success") {
@@ -193,29 +193,6 @@ function mergeTraceRun(runs: PipelineTraceRunView[], nextRun: PipelineTraceRunVi
   return mergedRuns.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 }
 
-function MetadataBlock({ metadata }: { metadata: Record<string, unknown> }) {
-  const entries = Object.entries(metadata);
-
-  if (entries.length === 0) {
-    return <p className="text-[12px] text-[var(--text-subtle)]">No metadata recorded.</p>;
-  }
-
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {entries.map(([key, value]) => (
-        <div key={key} className="min-w-0 rounded-md bg-[var(--surface-raised)] px-3 py-2">
-          <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-subtle)]">{formatLabel(key)}</p>
-          <p className="mt-1 break-words text-[12px] leading-5 text-[var(--text-muted)]">
-            {typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-              ? String(value)
-              : JSON.stringify(value)}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function TracesView({ organizationId, runs }: TracesViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -226,6 +203,7 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
   const selectedRun = traceRuns.find((run) => run.id === (validRunParam ?? selectedRunId)) ?? traceRuns[0];
   const selectedRunIsActive = selectedRun ? !TERMINAL_RUN_STATUSES.has(selectedRun.status) : false;
   const runningStepId = selectedRun?.steps.find((step) => step.status === "running")?.id ?? null;
+  const selectedRunPollingId = selectedRun?.id ?? null;
 
   useEffect(() => {
     let active = true;
@@ -266,12 +244,13 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
   }, [organizationId]);
 
   useEffect(() => {
-    if (!selectedRun || !selectedRunIsActive) {
+    if (!selectedRunPollingId || !selectedRunIsActive) {
       return;
     }
 
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let polling = false;
+    let active = true;
     const controller = new AbortController();
 
     function stopPolling() {
@@ -282,18 +261,22 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
     }
 
     function scheduleNextPoll() {
-      if (document.visibilityState !== "visible") {
+      if (!active || document.visibilityState !== "visible") {
         return;
       }
 
       stopPolling();
-      timeout = setTimeout(pollSelectedRun, POLL_INTERVAL_MS);
+      timeout = setTimeout(() => {
+        void pollSelectedRun(true);
+      }, POLL_INTERVAL_MS);
     }
 
-    async function pollSelectedRun() {
-      if (polling || document.visibilityState !== "visible") {
-        scheduleNextPoll();
-        return;
+    async function pollSelectedRun(scheduleNext: boolean): Promise<boolean> {
+      if (!active || polling || document.visibilityState !== "visible") {
+        if (scheduleNext) {
+          scheduleNextPoll();
+        }
+        return true;
       }
 
       polling = true;
@@ -301,27 +284,27 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
       let shouldContinuePolling = true;
 
       try {
-        const response = await fetch(`/api/traces/${encodeURIComponent(selectedRun.id)}`, {
+        const response = await fetch(`/api/traces/${encodeURIComponent(selectedRunPollingId)}`, {
           cache: "no-store",
           signal: controller.signal,
         });
 
         if (!response.ok) {
-          return;
+          return true;
         }
 
         const payload = (await response.json()) as TraceRunResponse;
 
         if (!payload.ok) {
-          return;
+          return true;
         }
 
         setTraceRuns((currentRuns) => mergeTraceRun(currentRuns, payload.run));
 
-        if (TERMINAL_RUN_STATUSES.has(payload.run.status)) {
+        if (payload.run.status !== "running") {
           shouldContinuePolling = false;
           stopPolling();
-          return;
+          return false;
         }
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
@@ -330,29 +313,36 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
       } finally {
         polling = false;
 
-        if (shouldContinuePolling) {
+        if (scheduleNext && shouldContinuePolling) {
           scheduleNextPoll();
         }
       }
+
+      return shouldContinuePolling;
     }
 
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
-        scheduleNextPoll();
+        void pollSelectedRun(true);
       } else {
         stopPolling();
       }
     }
 
-    scheduleNextPoll();
+    void pollSelectedRun(false).then((shouldContinuePolling) => {
+      if (shouldContinuePolling) {
+        scheduleNextPoll();
+      }
+    });
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      active = false;
       controller.abort();
       stopPolling();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [selectedRun, selectedRunIsActive]);
+  }, [selectedRunPollingId, selectedRunIsActive]);
 
   if (!selectedRun) {
     return (
@@ -464,8 +454,8 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
           ) : null}
         </Card>
 
-        <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <div className="space-y-1">
+        <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2">
+          <div className="space-y-0.5">
             {selectedRun.steps.map((step, index) => {
               const details = stepDetails(step.stepName);
               const isCurrent =
@@ -476,8 +466,8 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
                 <div
                   key={step.id}
                   className={cn(
-                    "relative grid gap-3 rounded-md px-3 py-3 sm:grid-cols-[22px_minmax(0,1fr)]",
-                    isCurrent ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent-border)]" : "hover:bg-[var(--surface-hover)]",
+                    "relative grid gap-2 rounded-md px-2.5 py-2 sm:grid-cols-[22px_minmax(0,1fr)]",
+                    !isCurrent && "hover:bg-[var(--surface-hover)]",
                   )}
                 >
                   <div className="relative flex justify-center pt-0.5">
@@ -487,7 +477,7 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
                     <span
                       className={cn(
                         "relative z-10 flex size-6 items-center justify-center rounded-full bg-[var(--surface-raised)] ring-1 ring-[var(--border)]",
-                        isCurrent && "bg-[var(--accent-soft)] ring-[var(--accent-border)]",
+                        isCurrent && "bg-[var(--surface)]",
                       )}
                     >
                       <StatusIcon status={step.status} />
@@ -498,12 +488,11 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[13px] font-semibold text-[var(--text)]">{details.label}</p>
-                        <p className="mt-0.5 max-w-[62ch] text-[12px] leading-5 text-[var(--text-muted)]">
+                        <p className="mt-0.5 max-w-[62ch] text-[12px] leading-4 text-[var(--text-muted)]">
                           {details.description}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 text-[12px] text-[var(--text-subtle)]">
-                        {step.model ? <span className="hidden sm:inline">{step.model}</span> : null}
                         <span>{formatDuration(step.durationMs)}</span>
                         <Badge tone={statusTone(step.status)}>{statusText(step.status)}</Badge>
                       </div>
@@ -514,10 +503,6 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
                         {step.errorSummary}
                       </p>
                     ) : null}
-
-                    <div className="mt-3 opacity-80">
-                      <MetadataBlock metadata={step.metadata} />
-                    </div>
                   </div>
                 </div>
               );
