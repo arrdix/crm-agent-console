@@ -141,6 +141,41 @@ export async function startPipelineRun(input: StartPipelineRunInput): Promise<Pi
   }
 }
 
+export async function loadPipelineRun(input: {
+  id: string | null;
+  organizationId: string;
+  leadId?: string | null;
+}): Promise<PipelineTraceRun | null> {
+  if (!input.id) {
+    return null;
+  }
+
+  try {
+    const conditions = [eq(pipelineRuns.id, input.id), eq(pipelineRuns.organizationId, input.organizationId)];
+
+    if (input.leadId) {
+      conditions.push(eq(pipelineRuns.leadId, input.leadId));
+    }
+
+    const [run] = await requireDb()
+      .select({
+        id: pipelineRuns.id,
+        organizationId: pipelineRuns.organizationId,
+        leadId: pipelineRuns.leadId,
+        startedAt: pipelineRuns.startedAt,
+      })
+      .from(pipelineRuns)
+      .where(and(...conditions))
+      .limit(1);
+
+    return run ?? null;
+  } catch (error) {
+    console.error("Pipeline trace run load failed", error);
+
+    return null;
+  }
+}
+
 export async function finishPipelineRun(run: PipelineTraceRun | null, input: FinishPipelineRunInput) {
   if (!run) {
     return;

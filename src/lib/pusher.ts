@@ -1,6 +1,7 @@
 import "server-only";
 
 import Pusher from "pusher";
+import type { PipelineTraceRunView } from "@/lib/pipeline-traces";
 
 export type MessageNotificationPayload = {
   id: string;
@@ -9,7 +10,10 @@ export type MessageNotificationPayload = {
   createdAt: string;
 };
 
+export type TraceRunNotificationPayload = PipelineTraceRunView;
+
 const PUSHER_EVENT_NEW_MESSAGE = "message:new";
+export const PUSHER_EVENT_NEW_TRACE_RUN = "trace:new";
 let missingConfigLogged = false;
 let pusherClient: Pusher | null | undefined;
 
@@ -63,4 +67,17 @@ export async function publishMessageNotification(
   }
 
   await client.trigger(pusherOrganizationChannel(organizationId), PUSHER_EVENT_NEW_MESSAGE, notification);
+}
+
+export async function publishTraceRunNotification(
+  organizationId: string,
+  traceRun: TraceRunNotificationPayload,
+) {
+  const client = getPusherClient();
+
+  if (!client) {
+    return;
+  }
+
+  await client.trigger(pusherOrganizationChannel(organizationId), PUSHER_EVENT_NEW_TRACE_RUN, traceRun);
 }

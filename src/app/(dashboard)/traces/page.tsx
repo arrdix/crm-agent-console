@@ -9,5 +9,5 @@ export default async function TracesPage() {
   const { organization } = await requireCurrentOrganization();
   const runs = await listPipelineTracesForOrganization(organization.id);
 
-  return <TracesView runs={runs} />;
+  return <TracesView organizationId={organization.id} runs={runs} />;
 }

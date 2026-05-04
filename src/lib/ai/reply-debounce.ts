@@ -7,10 +7,12 @@ import { leads, messages, organizations, telegramReplyJobs } from "@/db/schema";
 import { generateAgentReply, type PipelineResult } from "@/lib/ai/pipeline";
 import {
   finishPipelineRun,
+  loadPipelineRun,
   recordCompletedStep,
   startPipelineRun,
   traceStep,
   updatePipelineRunStart,
+  type PipelineTraceRun,
 } from "@/lib/ai/pipeline-trace";
 import { buildOfferingDataFromDraft, generateOfferingPdf } from "@/lib/pdf/offering";
 import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
@@ -22,6 +24,7 @@ type TelegramReplyJobClaim = {
   id: string;
   organizationId: string;
   leadId: string;
+  pipelineRunId: string | null;
   telegramUserId: string;
   chatId: string;
   version: number;
@@ -156,16 +159,18 @@ async function sendReplyMessages(input: {
 export async function enqueueTelegramReplyJob(input: {
   organizationId: string;
   leadId: string;
+  pipelineRunId: string | null;
   telegramUserId: string;
   chatId: number;
-}) {
+}): Promise<{ pipelineRunId: string | null }> {
   const runAfter = new Date(Date.now() + AGENT_REPLY_DEBOUNCE_MS);
 
-  await requireDb()
+  const [job] = await requireDb()
     .insert(telegramReplyJobs)
     .values({
       organizationId: input.organizationId,
       leadId: input.leadId,
+      pipelineRunId: input.pipelineRunId,
       telegramUserId: input.telegramUserId,
       chatId: input.chatId.toString(),
       status: "pending",
@@ -175,13 +180,45 @@ export async function enqueueTelegramReplyJob(input: {
       target: [telegramReplyJobs.organizationId, telegramReplyJobs.telegramUserId, telegramReplyJobs.chatId],
       set: {
         leadId: input.leadId,
+        pipelineRunId: sql`
+          case
+            when ${telegramReplyJobs.status} = 'pending'
+              and ${telegramReplyJobs.pipelineRunId} is not null
+              then ${telegramReplyJobs.pipelineRunId}
+            else ${input.pipelineRunId}::uuid
+          end
+        `,
         runAfter,
         status: sql`case when ${telegramReplyJobs.status} = 'processing' then ${telegramReplyJobs.status} else 'pending'::telegram_reply_job_status end`,
         version: sql`${telegramReplyJobs.version} + 1`,
         lastErrorSummary: null,
         updatedAt: sql`now()`,
       },
-    });
+    })
+    .returning({ pipelineRunId: telegramReplyJobs.pipelineRunId });
+
+  return { pipelineRunId: job?.pipelineRunId ?? null };
+}
+
+export async function findReusablePendingTelegramReplyPipelineRunId(input: {
+  organizationId: string;
+  telegramUserId: string;
+  chatId: number;
+}): Promise<string | null> {
+  const [job] = await requireDb()
+    .select({ pipelineRunId: telegramReplyJobs.pipelineRunId })
+    .from(telegramReplyJobs)
+    .where(
+      and(
+        eq(telegramReplyJobs.organizationId, input.organizationId),
+        eq(telegramReplyJobs.telegramUserId, input.telegramUserId),
+        eq(telegramReplyJobs.chatId, input.chatId.toString()),
+        eq(telegramReplyJobs.status, "pending"),
+      ),
+    )
+    .limit(1);
+
+  return job?.pipelineRunId ?? null;
 }
 
 export async function markStaleTelegramReplyJobsFailed() {
@@ -238,6 +275,7 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
       telegram_reply_jobs.id,
       telegram_reply_jobs.organization_id as "organizationId",
       telegram_reply_jobs.lead_id as "leadId",
+      telegram_reply_jobs.pipeline_run_id as "pipelineRunId",
       telegram_reply_jobs.telegram_user_id as "telegramUserId",
       telegram_reply_jobs.chat_id as "chatId",
       telegram_reply_jobs.version,
@@ -303,7 +341,7 @@ async function handleOfferingPdf(input: {
   leadId: string;
   chatId: number;
   result: PipelineResult;
-  traceRun: Awaited<ReturnType<typeof startPipelineRun>>;
+  traceRun: PipelineTraceRun | null;
 }) {
   if (input.result.offerAction?.type !== "generate_pdf") {
     return;
@@ -371,12 +409,19 @@ async function handleOfferingPdf(input: {
 }
 
 export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
-  const traceRun = await startPipelineRun({
+  const existingTraceRun = await loadPipelineRun({
+    id: job.pipelineRunId,
     organizationId: job.organizationId,
     leadId: job.leadId,
-    trigger: "telegram_reply",
-    inputSummary: "Telegram reply job claimed; loading unanswered messages.",
   });
+  const traceRun =
+    existingTraceRun ??
+    (await startPipelineRun({
+      organizationId: job.organizationId,
+      leadId: job.leadId,
+      trigger: "telegram_reply",
+      inputSummary: "Telegram reply job claimed; loading unanswered messages.",
+    }));
 
   await recordCompletedStep(traceRun, "reply_job_claim", {
     startedAt: job.lockedAt,
@@ -427,15 +472,17 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
     batch.firstMessageAt,
     `${batch.messages.length} inbound message(s), ${batch.queryText.length} characters`,
   );
-  await recordCompletedStep(traceRun, "message_received", {
-    startedAt: batch.firstMessageAt,
-    completedAt: batch.lastMessageAt,
-    metadata: {
-      messageCount: batch.messages.length,
-      characterCount: batch.queryText.length,
-      telegramUserId: job.telegramUserId,
-    },
-  });
+  if (!existingTraceRun) {
+    await recordCompletedStep(traceRun, "message_received", {
+      startedAt: batch.firstMessageAt,
+      completedAt: batch.lastMessageAt,
+      metadata: {
+        messageCount: batch.messages.length,
+        characterCount: batch.queryText.length,
+        telegramUserId: job.telegramUserId,
+      },
+    });
+  }
   await recordCompletedStep(traceRun, "debounce_wait", {
     startedAt: batch.lastMessageAt,
     completedAt: job.lockedAt,

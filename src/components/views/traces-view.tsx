@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Loader2, T
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import Pusher from "pusher-js";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,11 +14,23 @@ import type { PipelineTraceRunView, PipelineTraceStepView } from "@/lib/pipeline
 import { actionLog, cn } from "@/lib/utils";
 
 type TracesViewProps = {
+  organizationId: string;
   runs: PipelineTraceRunView[];
 };
 
 const POLL_INTERVAL_MS = 15_000;
+const PUSHER_NEW_TRACE_EVENT = "trace:new";
 const TERMINAL_RUN_STATUSES = new Set<PipelineTraceRunView["status"]>(["success", "failed", "dropped"]);
+
+type TraceRunResponse =
+  | {
+      ok: true;
+      run: PipelineTraceRunView;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
 
 const STEP_DETAILS: Record<string, { label: string; description: string }> = {
   message_received: {
@@ -147,6 +160,39 @@ function StatusIcon({ status }: { status: PipelineTraceRunView["status"] | Pipel
   return <Clock3 className="size-3.5 text-[var(--text-subtle)]" />;
 }
 
+function isTraceRun(value: unknown): value is PipelineTraceRunView {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const run = value as Partial<PipelineTraceRunView>;
+
+  return (
+    typeof run.id === "string" &&
+    (typeof run.leadId === "string" || run.leadId === null) &&
+    typeof run.leadName === "string" &&
+    typeof run.trigger === "string" &&
+    (run.status === "running" || run.status === "success" || run.status === "failed" || run.status === "dropped") &&
+    (typeof run.durationMs === "number" || run.durationMs === null) &&
+    (typeof run.inputSummary === "string" || run.inputSummary === null) &&
+    (typeof run.outputSummary === "string" || run.outputSummary === null) &&
+    (typeof run.errorSummary === "string" || run.errorSummary === null) &&
+    typeof run.startedAt === "string" &&
+    (typeof run.completedAt === "string" || run.completedAt === null) &&
+    Array.isArray(run.steps)
+  );
+}
+
+function mergeTraceRun(runs: PipelineTraceRunView[], nextRun: PipelineTraceRunView) {
+  const existingIndex = runs.findIndex((run) => run.id === nextRun.id);
+  const mergedRuns =
+    existingIndex >= 0
+      ? runs.map((run) => (run.id === nextRun.id ? nextRun : run))
+      : [nextRun, ...runs];
+
+  return mergedRuns.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+}
+
 function MetadataBlock({ metadata }: { metadata: Record<string, unknown> }) {
   const entries = Object.entries(metadata);
 
@@ -170,58 +216,143 @@ function MetadataBlock({ metadata }: { metadata: Record<string, unknown> }) {
   );
 }
 
-export function TracesView({ runs }: TracesViewProps) {
+export function TracesView({ organizationId, runs }: TracesViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [traceRuns, setTraceRuns] = useState(runs);
   const [selectedRunId, setSelectedRunId] = useState(runs[0]?.id ?? null);
   const runParam = searchParams.get("run");
-  const validRunParam = runParam && runs.some((run) => run.id === runParam) ? runParam : null;
-  const selectedRun = runs.find((run) => run.id === (validRunParam ?? selectedRunId)) ?? runs[0];
+  const validRunParam = runParam && traceRuns.some((run) => run.id === runParam) ? runParam : null;
+  const selectedRun = traceRuns.find((run) => run.id === (validRunParam ?? selectedRunId)) ?? traceRuns[0];
   const selectedRunIsActive = selectedRun ? !TERMINAL_RUN_STATUSES.has(selectedRun.status) : false;
   const runningStepId = selectedRun?.steps.find((step) => step.status === "running")?.id ?? null;
 
   useEffect(() => {
-    if (!selectedRunIsActive) {
+    let active = true;
+
+    const pusherKey = process.env.NEXT_PUBLIC_PUSHER_KEY;
+    const pusherCluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
+    const pusher =
+      pusherKey && pusherCluster
+        ? new Pusher(pusherKey, {
+            cluster: pusherCluster,
+            channelAuthorization: {
+              endpoint: "/api/pusher/auth",
+              transport: "ajax",
+            },
+          })
+        : null;
+
+    if (!pusher) {
       return;
     }
 
-    let interval: ReturnType<typeof setInterval> | null = null;
+    const channel = pusher.subscribe(`private-org-${organizationId}`);
 
-    function stopPolling() {
-      if (interval) {
-        clearInterval(interval);
-        interval = null;
-      }
-    }
-
-    function startPolling() {
-      if (interval || document.visibilityState !== "visible") {
+    channel.bind(PUSHER_NEW_TRACE_EVENT, (value: unknown) => {
+      if (!active || !isTraceRun(value)) {
         return;
       }
 
-      interval = setInterval(() => {
-        if (document.visibilityState === "visible") {
-          router.refresh();
+      setTraceRuns((currentRuns) => mergeTraceRun(currentRuns, value));
+      setSelectedRunId((currentSelectedRunId) => currentSelectedRunId ?? value.id);
+    });
+
+    return () => {
+      active = false;
+      pusher.unsubscribe(`private-org-${organizationId}`);
+      pusher.disconnect();
+    };
+  }, [organizationId]);
+
+  useEffect(() => {
+    if (!selectedRun || !selectedRunIsActive) {
+      return;
+    }
+
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let polling = false;
+    const controller = new AbortController();
+
+    function stopPolling() {
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
+    }
+
+    function scheduleNextPoll() {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+
+      stopPolling();
+      timeout = setTimeout(pollSelectedRun, POLL_INTERVAL_MS);
+    }
+
+    async function pollSelectedRun() {
+      if (polling || document.visibilityState !== "visible") {
+        scheduleNextPoll();
+        return;
+      }
+
+      polling = true;
+
+      let shouldContinuePolling = true;
+
+      try {
+        const response = await fetch(`/api/traces/${encodeURIComponent(selectedRun.id)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          return;
         }
-      }, POLL_INTERVAL_MS);
+
+        const payload = (await response.json()) as TraceRunResponse;
+
+        if (!payload.ok) {
+          return;
+        }
+
+        setTraceRuns((currentRuns) => mergeTraceRun(currentRuns, payload.run));
+
+        if (TERMINAL_RUN_STATUSES.has(payload.run.status)) {
+          shouldContinuePolling = false;
+          stopPolling();
+          return;
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Trace polling failed", error);
+        }
+      } finally {
+        polling = false;
+
+        if (shouldContinuePolling) {
+          scheduleNextPoll();
+        }
+      }
     }
 
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
-        startPolling();
+        scheduleNextPoll();
       } else {
         stopPolling();
       }
     }
 
-    startPolling();
+    scheduleNextPoll();
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      controller.abort();
       stopPolling();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [router, selectedRun?.id, selectedRunIsActive]);
+  }, [selectedRun, selectedRunIsActive]);
 
   if (!selectedRun) {
     return (
@@ -242,7 +373,7 @@ export function TracesView({ runs }: TracesViewProps) {
           <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">Recent production Telegram reply runs</p>
         </div>
         <div className="space-y-2">
-          {runs.map((run) => (
+          {traceRuns.map((run) => (
             <Button
               key={run.id}
               variant="ghost"

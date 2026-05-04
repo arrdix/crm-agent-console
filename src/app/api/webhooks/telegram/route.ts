@@ -4,8 +4,13 @@ import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { recordIncomingMessage } from "@/lib/ai/pipeline";
-import { enqueueTelegramReplyJob } from "@/lib/ai/reply-debounce";
-import { publishMessageNotification } from "@/lib/pusher";
+import { loadPipelineRun, recordCompletedStep, startPipelineRun } from "@/lib/ai/pipeline-trace";
+import {
+  enqueueTelegramReplyJob,
+  findReusablePendingTelegramReplyPipelineRunId,
+} from "@/lib/ai/reply-debounce";
+import { publishMessageNotification, publishTraceRunNotification } from "@/lib/pusher";
+import type { PipelineTraceRunView } from "@/lib/pipeline-traces";
 
 export const runtime = "nodejs";
 
@@ -62,6 +67,10 @@ function isDatabaseConnectivityError(error: unknown) {
   return false;
 }
 
+function leadLabel(name: string | null, telegramUserId: string) {
+  return name?.trim() || `Telegram user ${telegramUserId}`;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const secret = request.headers.get("x-telegram-bot-api-secret-token");
@@ -105,16 +114,71 @@ export async function POST(request: NextRequest) {
       chatId,
     });
 
-    await publishMessageNotification(organization.id, recorded.notification).catch((error) => {
-      console.error("Failed to publish message notification", error);
-    });
-
-    await enqueueTelegramReplyJob({
+    const reusablePipelineRunId = await findReusablePendingTelegramReplyPipelineRunId({
       organizationId: organization.id,
-      leadId: recorded.leadId,
       telegramUserId,
       chatId,
     });
+    const inputSummary = "Inbound Telegram message received; waiting for nearby follow-ups.";
+    const traceRun =
+      (await loadPipelineRun({
+        id: reusablePipelineRunId,
+        organizationId: organization.id,
+        leadId: recorded.leadId,
+      })) ??
+      (await startPipelineRun({
+        organizationId: organization.id,
+        leadId: recorded.leadId,
+        trigger: "telegram_reply",
+        inputSummary,
+      }));
+
+    await recordCompletedStep(traceRun, "message_received", {
+      startedAt: new Date(recorded.notification.createdAt),
+      completedAt: new Date(recorded.notification.createdAt),
+      metadata: {
+        messageCount: 1,
+        characterCount: text.length,
+        telegramUserId,
+      },
+    });
+
+    const enqueuedJob = await enqueueTelegramReplyJob({
+      organizationId: organization.id,
+      leadId: recorded.leadId,
+      pipelineRunId: traceRun?.id ?? null,
+      telegramUserId,
+      chatId,
+    });
+
+    const traceNotification: PipelineTraceRunView | null =
+      traceRun && enqueuedJob.pipelineRunId === traceRun.id && !reusablePipelineRunId
+        ? {
+            id: traceRun.id,
+            leadId: recorded.leadId,
+            leadName: leadLabel(recorded.notification.leadName, telegramUserId),
+            trigger: "telegram_reply",
+            status: "running",
+            durationMs: null,
+            inputSummary,
+            outputSummary: null,
+            errorSummary: null,
+            startedAt: traceRun.startedAt.toISOString(),
+            completedAt: null,
+            steps: [],
+          }
+        : null;
+
+    await Promise.all([
+      publishMessageNotification(organization.id, recorded.notification).catch((error) => {
+        console.error("Failed to publish message notification", error);
+      }),
+      traceNotification
+        ? publishTraceRunNotification(organization.id, traceNotification).catch((error) => {
+            console.error("Failed to publish trace notification", error);
+          })
+        : Promise.resolve(),
+    ]);
 
     return Response.json({ ok: true, queued: true });
   } catch (error) {

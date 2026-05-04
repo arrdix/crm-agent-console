@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireDb } from "@/db/require-db";
 import { leads, pipelineRuns, pipelineSteps } from "@/db/schema";
 
@@ -82,6 +82,35 @@ export async function listPipelineTracesForOrganization(
     .where(inArray(pipelineSteps.runId, runIds))
     .orderBy(pipelineSteps.startedAt);
 
+  const stepsByRun = buildStepsByRun(stepRows);
+
+  return runRows.map((run) => ({
+    id: run.id,
+    leadId: run.leadId,
+    leadName: leadLabel(run.leadName, run.telegramUserId),
+    trigger: run.trigger,
+    status: run.status,
+    durationMs: run.durationMs,
+    inputSummary: run.inputSummary,
+    outputSummary: run.outputSummary,
+    errorSummary: run.errorSummary,
+    startedAt: run.startedAt.toISOString(),
+    completedAt: run.completedAt?.toISOString() ?? null,
+    steps: stepsByRun.get(run.id) ?? [],
+  }));
+}
+
+function buildStepsByRun(stepRows: Array<{
+  id: string;
+  runId: string;
+  stepName: string;
+  status: typeof pipelineSteps.$inferSelect.status;
+  durationMs: number | null;
+  model: string | null;
+  metadata: Record<string, unknown>;
+  errorSummary: string | null;
+  startedAt: Date;
+}>) {
   const stepsByRun = new Map<string, PipelineTraceStepView[]>();
 
   for (const step of stepRows) {
@@ -100,18 +129,66 @@ export async function listPipelineTracesForOrganization(
     stepsByRun.set(step.runId, steps);
   }
 
-  return runRows.map((run) => ({
-    id: run.id,
-    leadId: run.leadId,
-    leadName: leadLabel(run.leadName, run.telegramUserId),
-    trigger: run.trigger,
-    status: run.status,
-    durationMs: run.durationMs,
-    inputSummary: run.inputSummary,
-    outputSummary: run.outputSummary,
-    errorSummary: run.errorSummary,
-    startedAt: run.startedAt.toISOString(),
-    completedAt: run.completedAt?.toISOString() ?? null,
-    steps: stepsByRun.get(run.id) ?? [],
-  }));
+  return stepsByRun;
+}
+
+export async function getPipelineTraceRunForOrganization(
+  organizationId: string,
+  runId: string,
+): Promise<PipelineTraceRunView | null> {
+  const db = requireDb();
+  const [runRow] = await db
+    .select({
+      id: pipelineRuns.id,
+      leadId: pipelineRuns.leadId,
+      trigger: pipelineRuns.trigger,
+      status: pipelineRuns.status,
+      durationMs: pipelineRuns.durationMs,
+      inputSummary: pipelineRuns.inputSummary,
+      outputSummary: pipelineRuns.outputSummary,
+      errorSummary: pipelineRuns.errorSummary,
+      startedAt: pipelineRuns.startedAt,
+      completedAt: pipelineRuns.completedAt,
+      leadName: leads.name,
+      telegramUserId: leads.telegramUserId,
+    })
+    .from(pipelineRuns)
+    .leftJoin(leads, eq(pipelineRuns.leadId, leads.id))
+    .where(and(eq(pipelineRuns.organizationId, organizationId), eq(pipelineRuns.id, runId)))
+    .limit(1);
+
+  if (!runRow) {
+    return null;
+  }
+
+  const stepRows = await db
+    .select({
+      id: pipelineSteps.id,
+      runId: pipelineSteps.runId,
+      stepName: pipelineSteps.stepName,
+      status: pipelineSteps.status,
+      durationMs: pipelineSteps.durationMs,
+      model: pipelineSteps.model,
+      metadata: pipelineSteps.metadata,
+      errorSummary: pipelineSteps.errorSummary,
+      startedAt: pipelineSteps.startedAt,
+    })
+    .from(pipelineSteps)
+    .where(eq(pipelineSteps.runId, runId))
+    .orderBy(pipelineSteps.startedAt);
+
+  return {
+    id: runRow.id,
+    leadId: runRow.leadId,
+    leadName: leadLabel(runRow.leadName, runRow.telegramUserId),
+    trigger: runRow.trigger,
+    status: runRow.status,
+    durationMs: runRow.durationMs,
+    inputSummary: runRow.inputSummary,
+    outputSummary: runRow.outputSummary,
+    errorSummary: runRow.errorSummary,
+    startedAt: runRow.startedAt.toISOString(),
+    completedAt: runRow.completedAt?.toISOString() ?? null,
+    steps: buildStepsByRun(stepRows).get(runId) ?? [],
+  };
 }

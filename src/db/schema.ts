@@ -291,6 +291,7 @@ export const telegramReplyJobs = pgTable(
     leadId: uuid("lead_id")
       .notNull()
       .references(() => leads.id, { onDelete: "cascade" }),
+    pipelineRunId: uuid("pipeline_run_id").references(() => pipelineRuns.id, { onDelete: "set null" }),
     telegramUserId: varchar("telegram_user_id", { length: 64 }).notNull(),
     chatId: varchar("chat_id", { length: 64 }).notNull(),
     status: telegramReplyJobStatusEnum("status").notNull().default("pending"),
@@ -313,6 +314,7 @@ export const telegramReplyJobs = pgTable(
     ),
     index("telegram_reply_jobs_due_idx").on(table.status, table.runAfter),
     index("telegram_reply_jobs_lead_idx").on(table.leadId),
+    index("telegram_reply_jobs_pipeline_run_idx").on(table.pipelineRunId),
   ],
 );
 
@@ -397,6 +399,10 @@ export const telegramReplyJobsRelations = relations(telegramReplyJobs, ({ one })
   lead: one(leads, {
     fields: [telegramReplyJobs.leadId],
     references: [leads.id],
+  }),
+  pipelineRun: one(pipelineRuns, {
+    fields: [telegramReplyJobs.pipelineRunId],
+    references: [pipelineRuns.id],
   }),
 }));
 
