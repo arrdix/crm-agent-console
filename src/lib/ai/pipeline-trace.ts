@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { requireDb } from "@/db/require-db";
 import { pipelineRuns, pipelineSteps } from "@/db/schema";
 
@@ -279,6 +279,76 @@ export async function recordCompletedStep(
     });
   } catch (error) {
     console.error("Pipeline trace completed step failed", error);
+  }
+}
+
+export async function recordRunningStep(
+  run: PipelineTraceRun | null,
+  stepName: string,
+  options: TraceStepOptions & { startedAt?: Date } = {},
+) {
+  if (!run) {
+    return;
+  }
+
+  try {
+    await requireDb().insert(pipelineSteps).values({
+      runId: run.id,
+      organizationId: run.organizationId,
+      leadId: run.leadId,
+      stepName,
+      status: "running",
+      startedAt: options.startedAt ?? new Date(),
+      model: options.model,
+      metadata: sanitizeMetadata(options.metadata),
+    });
+  } catch (error) {
+    console.error("Pipeline trace running step failed", error);
+  }
+}
+
+export async function finishLatestRunningStep(
+  run: PipelineTraceRun | null,
+  stepName: string,
+  options: TraceStepOptions & { completedAt?: Date } = {},
+): Promise<boolean> {
+  if (!run) {
+    return false;
+  }
+
+  try {
+    const [step] = await requireDb()
+      .select({
+        id: pipelineSteps.id,
+        startedAt: pipelineSteps.startedAt,
+      })
+      .from(pipelineSteps)
+      .where(and(eq(pipelineSteps.runId, run.id), eq(pipelineSteps.stepName, stepName), eq(pipelineSteps.status, "running")))
+      .orderBy(desc(pipelineSteps.startedAt))
+      .limit(1);
+
+    if (!step) {
+      return false;
+    }
+
+    const completedAt = options.completedAt ?? new Date();
+
+    await requireDb()
+      .update(pipelineSteps)
+      .set({
+        status: "success",
+        completedAt,
+        durationMs: Math.max(0, completedAt.getTime() - step.startedAt.getTime()),
+        ...(options.model ? { model: options.model } : {}),
+        ...(options.metadata ? { metadata: sanitizeMetadata(options.metadata) } : {}),
+      })
+      .where(eq(pipelineSteps.id, step.id));
+
+    return true;
+  } catch (error) {
+    console.error("Pipeline trace running step finish failed", error);
+
+    return false;
   }
 }
 

@@ -4,8 +4,14 @@ import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
 import { recordIncomingMessage } from "@/lib/ai/pipeline";
-import { loadPipelineRun, recordCompletedStep, startPipelineRun } from "@/lib/ai/pipeline-trace";
 import {
+  loadPipelineRun,
+  recordCompletedStep,
+  recordRunningStep,
+  startPipelineRun,
+} from "@/lib/ai/pipeline-trace";
+import {
+  AGENT_REPLY_DEBOUNCE_MS,
   enqueueTelegramReplyJob,
   findReusablePendingTelegramReplyPipelineRunId,
 } from "@/lib/ai/reply-debounce";
@@ -142,6 +148,15 @@ export async function POST(request: NextRequest) {
         telegramUserId,
       },
     });
+
+    if (!reusablePipelineRunId) {
+      await recordRunningStep(traceRun, "debounce_wait", {
+        startedAt: new Date(recorded.notification.createdAt),
+        metadata: {
+          configuredWaitMs: AGENT_REPLY_DEBOUNCE_MS,
+        },
+      });
+    }
 
     const enqueuedJob = await enqueueTelegramReplyJob({
       organizationId: organization.id,

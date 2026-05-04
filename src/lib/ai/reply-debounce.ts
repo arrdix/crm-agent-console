@@ -7,6 +7,7 @@ import { leads, messages, organizations, telegramReplyJobs } from "@/db/schema";
 import { generateAgentReply, type PipelineResult } from "@/lib/ai/pipeline";
 import {
   finishPipelineRun,
+  finishLatestRunningStep,
   loadPipelineRun,
   recordCompletedStep,
   startPipelineRun,
@@ -483,13 +484,22 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       },
     });
   }
-  await recordCompletedStep(traceRun, "debounce_wait", {
-    startedAt: batch.lastMessageAt,
+  const finishedDebounceStep = await finishLatestRunningStep(traceRun, "debounce_wait", {
     completedAt: job.lockedAt,
     metadata: {
       configuredWaitMs: AGENT_REPLY_DEBOUNCE_MS,
     },
   });
+
+  if (!finishedDebounceStep) {
+    await recordCompletedStep(traceRun, "debounce_wait", {
+      startedAt: batch.lastMessageAt,
+      completedAt: job.lockedAt,
+      metadata: {
+        configuredWaitMs: AGENT_REPLY_DEBOUNCE_MS,
+      },
+    });
+  }
   let result: PipelineResult;
 
   try {
