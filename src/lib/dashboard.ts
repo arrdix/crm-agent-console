@@ -1,8 +1,19 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { requireDb } from "@/db/require-db";
-import { integrationHealthEvents, knowledgeVault, leads, messages, pipelineRuns, pipelineSteps } from "@/db/schema";
+import {
+  documentTemplates,
+  integrationHealthEvents,
+  knowledgeVault,
+  leads,
+  messagingConnections,
+  messages,
+  organizations,
+  pipelineRuns,
+  pipelineSteps,
+} from "@/db/schema";
+import { type DocumentTemplateType } from "@/lib/document-templates";
 import { normalizeQualificationSummary, type QualificationPillar } from "@/lib/qualification";
 
 const MAX_RECENT_CONVERSIONS = 5;
@@ -118,7 +129,24 @@ export type DashboardApiHealth = {
   telegramWebhook: DashboardApiHealthService;
 };
 
+export type DashboardSetupChecklistItem = {
+  id: "company_profile" | "messaging_connection" | "agent_online" | "knowledge_vault" | "document_templates";
+  label: string;
+  isComplete: boolean;
+  statusLabel: string;
+  howToCheck: string;
+  href: string;
+  ctaLabel: string;
+};
+
+export type DashboardSetupStatus = {
+  completedCount: number;
+  totalCount: number;
+  items: DashboardSetupChecklistItem[];
+};
+
 export type DashboardAnalytics = {
+  hasCompletedOnboarding: boolean;
   totalLeads: number;
   pillarDistribution: DashboardPillarDistributionItem[];
   intentHeatmap: DashboardIntentBucket[];
@@ -136,6 +164,7 @@ export type DashboardAnalytics = {
   messageVolumeTrends: DashboardMessageVolumeTrends;
   stepFailureAnalysis: DashboardStepFailureItem[];
   apiHealth: DashboardApiHealth;
+  setupStatus: DashboardSetupStatus;
 };
 
 type LeadExtractionStepRow = {
@@ -163,6 +192,11 @@ type LatestIntegrationHealthEventRow = {
   checkedAt: Date;
 };
 
+type KnowledgePresenceRow = {
+  sourceCount: number;
+  chunkCount: number;
+};
+
 function percent(count: number, total: number) {
   return total > 0 ? Math.round((count / total) * 100) : 0;
 }
@@ -181,8 +215,10 @@ function extractRetrievedKnowledgeIds(metadata: Record<string, unknown>) {
   return rawIds.filter((id): id is string => typeof id === "string");
 }
 
-function leadDisplayName(lead: Pick<LeadRow, "name" | "telegramUserId">) {
-  return lead.name?.trim() || `Telegram user ${lead.telegramUserId}`;
+function leadDisplayName(lead: Pick<LeadRow, "name" | "displayName" | "platform" | "externalContactId" | "telegramUserId">) {
+  const platform = lead.platform === "whatsapp" ? "WhatsApp" : "Telegram";
+
+  return lead.name?.trim() || lead.displayName?.trim() || `${platform} contact ${lead.externalContactId ?? lead.telegramUserId}`;
 }
 
 function getBucketForScore(score: number) {
@@ -381,12 +417,14 @@ const stepFailureLabels: Record<string, string> = {
   lead_extraction: "Lead Extraction",
   knowledge_retrieval: "Knowledge Retrieval",
   reply_generation: "Reply Generation",
+  message_send: "Message Sending",
   telegram_send: "Telegram Sending",
   offer_pdf_generation: "PDF Generation",
 };
 
 const prioritizedStepNames = [
   "knowledge_retrieval",
+  "message_send",
   "telegram_send",
   "offer_pdf_generation",
   "reply_generation",
@@ -491,6 +529,143 @@ function buildTelegramWebhookHealth(event: LatestIntegrationHealthEventRow | nul
   };
 }
 
+function hasText(value: string | null | undefined) {
+  return Boolean(value?.trim());
+}
+
+export function isOrganizationProfileComplete(organization: Pick<
+  typeof organizations.$inferSelect,
+  "name" | "defaultLanguage" | "brandVoice" | "replyInstructions" | "conversationRules"
+>) {
+  return (
+    hasText(organization.name) &&
+    hasText(organization.defaultLanguage) &&
+    hasText(organization.brandVoice) &&
+    hasText(organization.replyInstructions) &&
+    hasText(organization.conversationRules)
+  );
+}
+
+export function canEnableAgentOnline(input: {
+  profileComplete: boolean;
+  hasMessagingConnection: boolean;
+  knowledgeSourceCount: number;
+  hasTemplate: boolean;
+}) {
+  return (
+    input.profileComplete &&
+    input.hasMessagingConnection &&
+    input.knowledgeSourceCount > 0 &&
+    input.hasTemplate
+  );
+}
+
+function messagingPlatformLabel(platform: typeof messagingConnections.$inferSelect.platform) {
+  return platform === "whatsapp" ? "WhatsApp" : "Telegram";
+}
+
+function connectedMessagingLabel(platforms: Array<typeof messagingConnections.$inferSelect.platform>) {
+  const uniqueLabels = Array.from(new Set(platforms.map(messagingPlatformLabel)));
+
+  if (uniqueLabels.length === 0) {
+    return null;
+  }
+
+  if (uniqueLabels.length === 1) {
+    return `${uniqueLabels[0]} is connected.`;
+  }
+
+  return `${uniqueLabels.slice(0, -1).join(", ")} and ${uniqueLabels.at(-1)} are connected.`;
+}
+
+function buildSetupStatus(input: {
+  organization: typeof organizations.$inferSelect;
+  apiHealth: DashboardApiHealth;
+  connectedMessagingPlatforms: Array<typeof messagingConnections.$inferSelect.platform>;
+  knowledgeSourceCount: number;
+  knowledgeChunkCount: number;
+  defaultTemplateTypes: Set<DocumentTemplateType>;
+  totalTemplateCount: number;
+}): DashboardSetupStatus {
+  const hasAnyTemplate = input.totalTemplateCount > 0;
+  const messagingConnectionLabel = connectedMessagingLabel(input.connectedMessagingPlatforms);
+  const profileComplete = isOrganizationProfileComplete(input.organization);
+  const canGoOnline = canEnableAgentOnline({
+    profileComplete,
+    hasMessagingConnection: input.connectedMessagingPlatforms.length > 0,
+    knowledgeSourceCount: input.knowledgeSourceCount,
+    hasTemplate: hasAnyTemplate,
+  });
+  const items: DashboardSetupChecklistItem[] = [
+    {
+      id: "company_profile",
+      label: "Company profile",
+      isComplete: profileComplete,
+      statusLabel: profileComplete ? "Complete" : "Incomplete",
+      howToCheck: profileComplete
+        ? "Company identity, language, and reply behavior are present."
+        : "Review company identity, language, and reply behavior.",
+      href: "/agent",
+      ctaLabel: "Review agent",
+    },
+    {
+      id: "messaging_connection",
+      label: "Messaging connection",
+      isComplete: input.connectedMessagingPlatforms.length > 0,
+      statusLabel: input.connectedMessagingPlatforms.length > 0 ? "Complete" : "Incomplete",
+      howToCheck: messagingConnectionLabel ?? "Connect Telegram or WhatsApp before continuing.",
+      href: "/integrations",
+      ctaLabel: "Open integrations",
+    },
+    {
+      id: "knowledge_vault",
+      label: "Knowledge vault",
+      isComplete: input.knowledgeSourceCount > 0,
+      statusLabel: input.knowledgeSourceCount > 0 ? "Complete" : "Incomplete",
+      howToCheck:
+        input.knowledgeSourceCount > 0
+          ? `${input.knowledgeChunkCount} indexed chunk${input.knowledgeChunkCount === 1 ? "" : "s"} are available for retrieval.`
+          : "Add at least one company, product, or promo source to the vault.",
+      href: "/vault",
+      ctaLabel: "Open vault",
+    },
+    {
+      id: "document_templates",
+      label: "Document templates",
+      isComplete: hasAnyTemplate,
+      statusLabel: hasAnyTemplate ? "Complete" : "Incomplete",
+      howToCheck: hasAnyTemplate
+        ? `${input.totalTemplateCount} template${input.totalTemplateCount === 1 ? "" : "s"} available.`
+        : "Create or duplicate a document template.",
+      href: "/templates",
+      ctaLabel: "Open templates",
+    },
+    {
+      id: "agent_online",
+      label: "Agent online",
+      isComplete: input.organization.isAgentOnline,
+      statusLabel: input.organization.isAgentOnline ? "Complete" : "Incomplete",
+      howToCheck: input.organization.isAgentOnline
+        ? "The dashboard shell shows the agent as online."
+        : canGoOnline
+          ? "Use the status toggle in the dashboard header to bring the agent online."
+          : "Complete the four onboarding checks above before turning the agent on.",
+      href: "/dashboard#agent-online-toggle",
+      ctaLabel: "Open toggle",
+    },
+  ];
+
+  return {
+    completedCount: items.filter((item) => item.isComplete).length,
+    totalCount: items.length,
+    items,
+  };
+}
+
+function isSetupStatusComplete(setupStatus: DashboardSetupStatus) {
+  return setupStatus.totalCount > 0 && setupStatus.completedCount === setupStatus.totalCount;
+}
+
 function isMissingRelationError(error: unknown) {
   if (!error || typeof error !== "object") {
     return false;
@@ -507,7 +682,7 @@ function isMissingRelationError(error: unknown) {
   return false;
 }
 
-async function getLatestTelegramWebhookHealthEvent(organizationId: string): Promise<LatestIntegrationHealthEventRow | null> {
+export async function getLatestTelegramWebhookHealthEvent(organizationId: string): Promise<LatestIntegrationHealthEventRow | null> {
   try {
     return (
       (await requireDb()
@@ -541,6 +716,16 @@ async function getLatestTelegramWebhookHealthEvent(organizationId: string): Prom
 export async function getDashboardAnalyticsForOrganization(organizationId: string): Promise<DashboardAnalytics> {
   const db = requireDb();
   const windowStart = operationalWindowStart();
+  const [organization] = await db
+    .select()
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+
+  if (!organization) {
+    throw new Error("Organization not found.");
+  }
+
   const leadRows = await db
     .select()
     .from(leads)
@@ -643,6 +828,33 @@ export async function getDashboardAnalyticsForOrganization(organizationId: strin
           .where(and(eq(pipelineSteps.organizationId, organizationId), inArray(pipelineSteps.runId, runIds)))
       : [];
   const latestTelegramWebhookEvent = await getLatestTelegramWebhookHealthEvent(organizationId);
+  const knowledgePresenceRows = await db.execute<KnowledgePresenceRow>(sql`
+    select
+      count(distinct ${knowledgeVault.sourceName})::int as "sourceCount",
+      count(*)::int as "chunkCount"
+    from ${knowledgeVault}
+    where ${knowledgeVault.organizationId} = ${organizationId}
+  `);
+  const knowledgePresence = Array.from(knowledgePresenceRows)[0];
+  const templateRows = await db
+    .select({
+      documentType: documentTemplates.documentType,
+      isDefault: documentTemplates.isDefault,
+    })
+    .from(documentTemplates)
+    .where(eq(documentTemplates.organizationId, organizationId));
+  const connectedMessagingRows = await db
+    .select({ platform: messagingConnections.platform })
+    .from(messagingConnections)
+    .where(
+      and(
+        eq(messagingConnections.organizationId, organizationId),
+        eq(messagingConnections.status, "connected"),
+      ),
+    );
+  const defaultTemplateTypes = new Set<DocumentTemplateType>(
+    templateRows.filter((row) => row.isDefault).map((row) => row.documentType),
+  );
   const leadExtractionRows: LeadExtractionStepRow[] =
     runIds.length > 0
       ? await db
@@ -664,8 +876,30 @@ export async function getDashboardAnalyticsForOrganization(organizationId: strin
   const traceDroppedRuns = runRows.filter((run) => run.status === "dropped").length;
   const traceHealthTotal = successfulRuns + failedRuns + traceDroppedRuns;
   const stepFailureAnalysis = buildStepFailureAnalysis(stepRows);
+  const apiHealth = {
+    gemini: buildGeminiHealth(stepRows),
+    telegramWebhook: buildTelegramWebhookHealth(latestTelegramWebhookEvent),
+  };
+  const setupStatus = buildSetupStatus({
+    organization,
+    apiHealth,
+    connectedMessagingPlatforms: connectedMessagingRows.map((row) => row.platform),
+    knowledgeSourceCount: knowledgePresence?.sourceCount ?? 0,
+    knowledgeChunkCount: knowledgePresence?.chunkCount ?? 0,
+    defaultTemplateTypes,
+    totalTemplateCount: templateRows.length,
+  });
+  const hasCompletedOnboarding = isSetupStatusComplete(setupStatus);
+
+  if (organization.hasCompletedOnboarding !== hasCompletedOnboarding) {
+    await db
+      .update(organizations)
+      .set({ hasCompletedOnboarding, updatedAt: sql`now()` })
+      .where(eq(organizations.id, organization.id));
+  }
 
   return {
+    hasCompletedOnboarding,
     totalLeads,
     pillarDistribution: [
       {
@@ -719,9 +953,7 @@ export async function getDashboardAnalyticsForOrganization(organizationId: strin
     },
     messageVolumeTrends,
     stepFailureAnalysis,
-    apiHealth: {
-      gemini: buildGeminiHealth(stepRows),
-      telegramWebhook: buildTelegramWebhookHealth(latestTelegramWebhookEvent),
-    },
+    apiHealth,
+    setupStatus,
   };
 }

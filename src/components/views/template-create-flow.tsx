@@ -1072,12 +1072,14 @@ export function TemplateCreateFlow({
             return
         }
 
+        if (mode === 'create' && saveState.templateId) {
+            pushToast({ title: saveState.message, description: name })
+            router.replace('/templates')
+            return
+        }
+
         pushToast({ title: saveState.message, description: name })
         router.refresh()
-
-        if (mode === 'create' && saveState.templateId) {
-            router.push(`/templates/${saveState.templateId}`)
-        }
     }, [mode, name, pushToast, router, saveState])
 
     async function handlePreviewPdf() {

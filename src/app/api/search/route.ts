@@ -44,9 +44,9 @@ const pageResults: SearchResult[] = [
     type: "page",
     group: "Pages",
     title: "Live Inbox",
-    subtitle: "Telegram conversations and lead context",
+    subtitle: "Messaging conversations and lead context",
     href: "/inbox",
-    keywords: ["telegram", "conversations", "messages", "chat"],
+    keywords: ["telegram", "whatsapp", "conversations", "messages", "chat"],
   },
   {
     id: "page-agent",
@@ -81,8 +81,21 @@ function compactText(value: string | null | undefined) {
   return value?.trim().replace(/\s+/g, " ") ?? "";
 }
 
-function leadName(name: string | null, telegramUserId: string | null | undefined) {
-  return compactText(name) || (telegramUserId ? `Telegram user ${telegramUserId}` : "Unknown lead");
+function platformLabel(platform: "telegram" | "whatsapp" | null | undefined) {
+  return platform === "whatsapp" ? "WhatsApp" : "Telegram";
+}
+
+function leadName(input: {
+  name?: string | null;
+  leadName?: string | null;
+  displayName?: string | null;
+  platform?: "telegram" | "whatsapp" | null;
+  externalContactId?: string | null;
+  telegramUserId?: string | null;
+}) {
+  const contactId = input.externalContactId ?? input.telegramUserId;
+
+  return compactText(input.name) || compactText(input.leadName) || compactText(input.displayName) || (contactId ? `${platformLabel(input.platform)} contact ${contactId}` : "Unknown lead");
 }
 
 function pageMatchesQuery(result: SearchResult, query: string) {
@@ -121,7 +134,10 @@ export async function GET(request: Request) {
     .select({
       id: leads.id,
       name: leads.name,
+      displayName: leads.displayName,
       phone: leads.phone,
+      platform: leads.platform,
+      externalContactId: leads.externalContactId,
       telegramUserId: leads.telegramUserId,
       qualificationStatus: leads.qualificationStatus,
       intentScore: leads.intentScore,
@@ -133,7 +149,9 @@ export async function GET(request: Request) {
         eq(leads.organizationId, organization.id),
         or(
           ilike(leads.name, pattern),
+          ilike(leads.displayName, pattern),
           ilike(leads.phone, pattern),
+          ilike(leads.externalContactId, pattern),
           ilike(leads.telegramUserId, pattern),
           sql`${leads.qualificationStatus}::text ilike ${pattern}`,
         ),
@@ -150,10 +168,10 @@ export async function GET(request: Request) {
         id: `lead-${lead.id}`,
         type: "lead",
         group: "Leads",
-        title: leadName(lead.name, lead.telegramUserId),
-        subtitle: `${status} · ${lead.intentScore}/100 · ${compactText(lead.phone) || `Telegram ${lead.telegramUserId}`}`,
+        title: leadName(lead),
+        subtitle: `${status} · ${lead.intentScore}/100 · ${compactText(lead.phone) || `${platformLabel(lead.platform)} ${lead.externalContactId ?? lead.telegramUserId}`}`,
         href: `/leads?lead=${encodeURIComponent(lead.id)}`,
-        keywords: [lead.telegramUserId, compactText(lead.phone), status],
+        keywords: [lead.platform, lead.externalContactId ?? "", lead.telegramUserId, compactText(lead.phone), status],
         status,
       };
     }),
@@ -163,7 +181,10 @@ export async function GET(request: Request) {
     .select({
       id: leads.id,
       name: leads.name,
+      displayName: leads.displayName,
       phone: leads.phone,
+      platform: leads.platform,
+      externalContactId: leads.externalContactId,
       telegramUserId: leads.telegramUserId,
       content: messages.content,
       createdAt: messages.createdAt,
@@ -176,7 +197,9 @@ export async function GET(request: Request) {
         or(
           ilike(messages.content, pattern),
           ilike(leads.name, pattern),
+          ilike(leads.displayName, pattern),
           ilike(leads.phone, pattern),
+          ilike(leads.externalContactId, pattern),
           ilike(leads.telegramUserId, pattern),
         ),
       ),
@@ -190,10 +213,10 @@ export async function GET(request: Request) {
         id: `conversation-${conversation.id}`,
         type: "conversation",
         group: "Conversations",
-        title: leadName(conversation.name, conversation.telegramUserId),
-        subtitle: compactText(conversation.content).slice(0, 120) || `Telegram ${conversation.telegramUserId}`,
+        title: leadName(conversation),
+        subtitle: compactText(conversation.content).slice(0, 120) || `${platformLabel(conversation.platform)} ${conversation.externalContactId ?? conversation.telegramUserId}`,
         href: `/inbox?conversation=${encodeURIComponent(conversation.id)}`,
-        keywords: [conversation.telegramUserId, compactText(conversation.phone), compactText(conversation.content)],
+        keywords: [conversation.platform, conversation.externalContactId ?? "", conversation.telegramUserId, compactText(conversation.phone), compactText(conversation.content)],
       })),
     ).slice(0, RESULT_LIMIT),
   );
@@ -240,6 +263,9 @@ export async function GET(request: Request) {
       errorSummary: pipelineRuns.errorSummary,
       createdAt: pipelineRuns.createdAt,
       leadName: leads.name,
+      displayName: leads.displayName,
+      platform: leads.platform,
+      externalContactId: leads.externalContactId,
       telegramUserId: leads.telegramUserId,
     })
     .from(pipelineRuns)
@@ -253,6 +279,8 @@ export async function GET(request: Request) {
           ilike(pipelineRuns.outputSummary, pattern),
           ilike(pipelineRuns.errorSummary, pattern),
           ilike(leads.name, pattern),
+          ilike(leads.displayName, pattern),
+          ilike(leads.externalContactId, pattern),
           ilike(leads.telegramUserId, pattern),
         ),
       ),
@@ -270,6 +298,9 @@ export async function GET(request: Request) {
             status: pipelineSteps.status,
             createdAt: pipelineSteps.createdAt,
             leadName: leads.name,
+            displayName: leads.displayName,
+            platform: leads.platform,
+            externalContactId: leads.externalContactId,
             telegramUserId: leads.telegramUserId,
           })
           .from(pipelineSteps)
@@ -282,6 +313,8 @@ export async function GET(request: Request) {
                 sql`${pipelineSteps.status}::text ilike ${pattern}`,
                 ilike(pipelineSteps.errorSummary, pattern),
                 ilike(leads.name, pattern),
+                ilike(leads.displayName, pattern),
+                ilike(leads.externalContactId, pattern),
                 ilike(leads.telegramUserId, pattern),
               ),
             ),
@@ -296,7 +329,7 @@ export async function GET(request: Request) {
         id: `trace-${trace.id}`,
         type: "trace",
         group: "Pipeline Traces",
-        title: leadName(trace.leadName, trace.telegramUserId),
+        title: leadName(trace),
         subtitle:
           compactText(trace.errorSummary) ||
           compactText(trace.inputSummary) ||
@@ -310,7 +343,7 @@ export async function GET(request: Request) {
         id: `trace-${step.runId}`,
         type: "trace",
         group: "Pipeline Traces",
-        title: leadName(step.leadName, step.telegramUserId),
+        title: leadName(step),
         subtitle: `${step.stepName} · ${compactText(step.errorSummary) || step.status}`,
         href: `/traces?run=${encodeURIComponent(step.runId)}`,
         keywords: [step.stepName, step.status, compactText(step.errorSummary)],

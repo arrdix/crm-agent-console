@@ -22,7 +22,7 @@ import {
     Trash2,
     Type,
 } from 'lucide-react'
-import { useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -35,6 +35,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
@@ -55,6 +62,9 @@ import type {
     Tone,
 } from '@/lib/mock-data'
 import type { StarterDocumentTemplatePreset } from '@/lib/template-starters'
+import type { InvoiceData, InvoicePdfTemplateId } from '@/lib/pdf/invoice'
+import type { OfferingData, OfferingPdfTemplateId } from '@/lib/pdf/offering'
+import type { PromotionalData, PromotionalPdfTemplateId } from '@/lib/pdf/promotional'
 import { actionLog, cn } from '@/lib/utils'
 
 type TemplatesViewProps =
@@ -83,6 +93,24 @@ const templateTypeOptions: TemplateTypeOption[] = [
     { value: 'promotional_letter', label: 'Promotional Letter', tone: 'purple', icon: Megaphone },
     { value: 'custom', label: 'Custom', tone: 'blue', icon: PenLine },
 ]
+
+const offeringPdfStarterIds = new Set<OfferingPdfTemplateId>([
+    'starter-offer-consultative',
+    'starter-offer-executive',
+    'starter-offer-implementation',
+])
+
+const invoicePdfStarterIds = new Set<InvoicePdfTemplateId>([
+    'starter-invoice-ledger',
+    'starter-invoice-studio',
+    'starter-invoice-bureau',
+])
+
+const promotionalPdfStarterIds = new Set<PromotionalPdfTemplateId>([
+    'starter-promo-seasonal',
+    'starter-promo-winback',
+    'starter-promo-partner',
+])
 
 const variableGroups: Array<{
     label: string
@@ -166,6 +194,131 @@ function getInitials(name: string) {
     return `${words[0][0]}${words[1][0]}`.toUpperCase()
 }
 
+function getOfferingPreviewTemplateId(starterTemplateId: string): OfferingPdfTemplateId {
+    if (offeringPdfStarterIds.has(starterTemplateId as OfferingPdfTemplateId)) {
+        return starterTemplateId as OfferingPdfTemplateId
+    }
+
+    return 'starter-offer-consultative'
+}
+
+function getInvoicePreviewTemplateId(starterTemplateId: string): InvoicePdfTemplateId {
+    if (invoicePdfStarterIds.has(starterTemplateId as InvoicePdfTemplateId)) {
+        return starterTemplateId as InvoicePdfTemplateId
+    }
+
+    return 'starter-invoice-ledger'
+}
+
+function getPromotionalPreviewTemplateId(starterTemplateId: string): PromotionalPdfTemplateId {
+    if (promotionalPdfStarterIds.has(starterTemplateId as PromotionalPdfTemplateId)) {
+        return starterTemplateId as PromotionalPdfTemplateId
+    }
+
+    return 'starter-promo-seasonal'
+}
+
+function getTemplatePreviewRequest(template: DocumentTemplateView) {
+    const sharedOfferPreviewData: OfferingData = {
+        customer: {
+            name: 'Bapak Andi Saputra',
+            company: 'PT Nusantara Retail Sejahtera',
+        },
+        meta: {
+            offerId: 'OFF-PREVIEW-001',
+            date: '2026-05-02',
+            validUntil: '2026-05-16',
+        },
+        items: [
+            {
+                id: 'MG300-ACCESS',
+                name: 'Paket Akses Pintu Solution MG300',
+                description: 'Paket akses pintu untuk kebutuhan kontrol masuk harian dengan setup yang sederhana.',
+                specs: ['Standalone tanpa komputer', 'Mendukung kartu dan PIN'],
+                quantity: 2,
+                unitPrice: 1850000,
+                imageUrl: '',
+            },
+            {
+                id: 'INSTALL-DOOR',
+                name: 'Instalasi Akses Pintu + Pelatihan Penggunaan',
+                description: 'Paket instalasi on-site yang mencakup pemasangan perangkat dan sesi pelatihan singkat.',
+                specs: ['Termasuk transport dan akomodasi', 'Pelatihan penggunaan untuk operator'],
+                quantity: 1,
+                unitPrice: 675000,
+                imageUrl: '',
+            },
+        ],
+        totalAmount: 4375000,
+        notes: 'Harga berlaku sampai 16 Mei 2026\nTidak termasuk pekerjaan sipil\nGaransi 1 Tahun untuk perangkat utama\nHarga belum termasuk PPN',
+        agentName: 'Zenith Technology',
+        templateId: getOfferingPreviewTemplateId(template.starterTemplateId),
+    }
+
+    if (template.documentType === 'invoice') {
+        const invoicePreviewData: InvoiceData = {
+            seller: {
+                name: 'Zenith Technology',
+                address: 'Jl. Sudirman No. 88, Jakarta',
+                email: 'billing@zenith.example',
+                phone: '+62 21 5550 8842',
+            },
+            billTo: {
+                name: 'Bapak Andi Saputra',
+                company: 'PT Nusantara Retail Sejahtera',
+                address: 'Jl. Melati Raya No. 12, Jakarta Selatan',
+                email: 'finance@nusantara.example',
+                taxId: '09.123.456.7-012.000',
+            },
+            meta: {
+                invoiceNumber: 'INV-202605-001',
+                date: '2026-05-02',
+                dueDate: '2026-05-16',
+            },
+            items: [
+                {
+                    id: 'MG300-ACCESS',
+                    name: 'Paket Akses Pintu Solution MG300',
+                    description: 'Perangkat dan konfigurasi awal untuk kontrol akses pintu kantor.',
+                    quantity: 2,
+                    unitPrice: 1850000,
+                },
+                {
+                    id: 'INSTALL-DOOR',
+                    name: 'Instalasi Akses Pintu',
+                    description: 'Pemasangan on-site, pengujian perangkat, dan pelatihan penggunaan.',
+                    quantity: 1,
+                    unitPrice: 675000,
+                },
+            ],
+            subtotalAmount: 4375000,
+            taxLabel: 'PPN 11%',
+            taxAmount: 481250,
+            feeLabel: 'Biaya administrasi',
+            feeAmount: 0,
+            totalAmount: 4856250,
+            paymentNotes:
+                'Pembayaran dilakukan melalui transfer bank ke rekening perusahaan.\nCantumkan nomor invoice pada berita transfer.\nKonfirmasi pembayaran dikirim ke billing@zenith.example.',
+            agentName: 'Zenith Technology',
+            templateId: getInvoicePreviewTemplateId(template.starterTemplateId),
+        }
+
+        return { endpoint: '/api/invoice-pdf', body: invoicePreviewData }
+    }
+
+    if (template.documentType === 'promotional_letter') {
+        const promotionalPreviewData: PromotionalData = {
+            ...sharedOfferPreviewData,
+            leadSource: 'Referral partner retail',
+            templateId: getPromotionalPreviewTemplateId(template.starterTemplateId),
+        }
+
+        return { endpoint: '/api/promotional-pdf', body: promotionalPreviewData }
+    }
+
+    return { endpoint: '/api/offering-pdf', body: sharedOfferPreviewData }
+}
+
 function formatRelativeDate(value: string) {
     const updatedAt = new Date(value).getTime()
     const diffMs = Date.now() - updatedAt
@@ -193,13 +346,15 @@ function TemplateTypeBadge({ type }: { type: DocumentTemplateType }) {
 }
 
 function TemplateCard({
+    isPreviewing,
+    onPreview,
     template,
 }: {
+    isPreviewing: boolean
+    onPreview: (template: DocumentTemplateView) => void
     template: DocumentTemplateView
 }) {
     const router = useRouter()
-    const typeOption = getTypeOption(template.documentType)
-    const TypeIcon = typeOption.icon
 
     function handleOpen() {
         actionLog()
@@ -221,23 +376,20 @@ function TemplateCard({
             }}
             className="group grid min-h-[260px] w-full grid-rows-[1fr_auto] overflow-hidden p-0 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
         >
-            <div className="relative flex min-h-[150px] items-center justify-center border-b border-[var(--border)] bg-[var(--surface-raised)]">
-                <div className="absolute inset-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
-                    <div className="mb-3 h-3 w-2/3 rounded bg-[var(--border-strong)]" />
-                    <div className="space-y-2">
-                        <div className="h-2 rounded bg-[var(--border)]" />
-                        <div className="h-2 w-5/6 rounded bg-[var(--border)]" />
-                        <div className="h-2 w-3/4 rounded bg-[var(--border)]" />
-                    </div>
-                    <div className="mt-5 grid grid-cols-3 gap-1">
-                        <div className="h-6 rounded bg-[var(--border)]" />
-                        <div className="h-6 rounded bg-[var(--border)]" />
-                        <div className="h-6 rounded bg-[var(--border)]" />
-                    </div>
+            <div className="flex min-h-[150px] items-center justify-center border-b border-[var(--border)] bg-[var(--surface-raised)] p-4">
+                <div onClick={(event) => event.stopPropagation()}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        loading={isPreviewing}
+                        icon={<Eye className="size-3.5" />}
+                        onClick={() => onPreview(template)}
+                        className="h-10 px-4"
+                        aria-label={`Preview PDF for ${template.name}`}
+                    >
+                        Preview PDF
+                    </Button>
                 </div>
-                <span className="relative z-10 flex size-12 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-[0_12px_36px_rgba(0,0,0,0.25)]">
-                    <TypeIcon className="size-5" strokeWidth={1.8} />
-                </span>
             </div>
 
             <div className="p-4">
@@ -414,6 +566,11 @@ function TemplateLibrary({
 }: {
     templates: DocumentTemplateView[]
 }) {
+    const [previewTemplate, setPreviewTemplate] = useState<DocumentTemplateView | null>(null)
+    const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false)
+    const [pdfPreviewUrl, setPdfPreviewUrl] = useState('')
+    const [pdfPreviewStatus, setPdfPreviewStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
+    const [pdfPreviewError, setPdfPreviewError] = useState('')
     const [query, setQuery] = useState('')
     const [selectedType, setSelectedType] = useState<PersistedDocumentTemplateType | 'all'>('all')
     const normalizedQuery = query.trim().toLowerCase()
@@ -430,6 +587,60 @@ function TemplateLibrary({
             }),
         [templates, normalizedQuery, selectedType],
     )
+
+    useEffect(() => {
+        if (!pdfPreviewUrl) {
+            return
+        }
+
+        return () => {
+            URL.revokeObjectURL(pdfPreviewUrl)
+        }
+    }, [pdfPreviewUrl])
+
+    async function handlePreviewTemplate(template: DocumentTemplateView) {
+        actionLog()
+        setPreviewTemplate(template)
+        setPdfPreviewOpen(true)
+        setPdfPreviewStatus('loading')
+        setPdfPreviewError('')
+        setPdfPreviewUrl('')
+
+        try {
+            const previewRequest = getTemplatePreviewRequest(template)
+            const response = await fetch(previewRequest.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(previewRequest.body),
+            })
+
+            if (!response.ok) {
+                throw new Error('PDF preview could not be generated.')
+            }
+
+            const pdfBlob = await response.blob()
+            const nextPreviewUrl = URL.createObjectURL(pdfBlob)
+
+            setPdfPreviewUrl(nextPreviewUrl)
+            setPdfPreviewStatus('success')
+        } catch (error) {
+            setPdfPreviewStatus('error')
+            setPdfPreviewError(error instanceof Error ? error.message : 'PDF preview could not be generated.')
+        }
+    }
+
+    function handlePdfPreviewOpenChange(nextOpen: boolean) {
+        setPdfPreviewOpen(nextOpen)
+
+        if (!nextOpen) {
+            setPdfPreviewUrl('')
+            setPdfPreviewStatus('idle')
+            setPdfPreviewError('')
+            setPreviewTemplate(null)
+        }
+    }
 
     return (
         <div className="h-full overflow-auto bg-[var(--app-bg)] px-7 py-6">
@@ -480,12 +691,54 @@ function TemplateLibrary({
             {visibleTemplates.length > 0 ? (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     {visibleTemplates.map((template) => (
-                        <TemplateCard key={template.id} template={template} />
+                        <TemplateCard
+                            key={template.id}
+                            template={template}
+                            isPreviewing={pdfPreviewStatus === 'loading' && previewTemplate?.id === template.id}
+                            onPreview={handlePreviewTemplate}
+                        />
                     ))}
                 </div>
             ) : (
                 <EmptyTemplateState />
             )}
+
+            <Sheet open={pdfPreviewOpen} onOpenChange={handlePdfPreviewOpenChange}>
+                <SheetContent className="w-[min(92vw,780px)] gap-0 p-0 sm:max-w-[780px]">
+                    <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4">
+                        <SheetHeader className="pr-8">
+                            <SheetTitle>{previewTemplate?.name ?? 'PDF Preview'}</SheetTitle>
+                            <SheetDescription>Generated with mock customer and product data.</SheetDescription>
+                        </SheetHeader>
+                    </div>
+
+                    <div className="min-h-0 flex-1 bg-[var(--surface)] p-4">
+                        {pdfPreviewStatus === 'loading' ? (
+                            <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] text-center">
+                                <p className="text-[12px] text-[var(--text-muted)]">Generating PDF preview...</p>
+                            </div>
+                        ) : null}
+
+                        {pdfPreviewStatus === 'error' ? (
+                            <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-6 text-center">
+                                <div>
+                                    <FileText className="mx-auto mb-3 size-6 text-[var(--error)]" />
+                                    <p className="text-xs font-semibold text-[var(--text)]">Unable to generate preview</p>
+                                    <p className="mt-1 text-[12px] text-[var(--text-muted)]">{pdfPreviewError}</p>
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {pdfPreviewStatus === 'success' && pdfPreviewUrl ? (
+                            <iframe
+                                title={`${previewTemplate?.name ?? 'PDF'} preview`}
+                                src={pdfPreviewUrl}
+                                className="h-full min-h-[calc(100vh-104px)] w-full rounded-md border border-[var(--border)] bg-white"
+                            />
+                        ) : null}
+                    </div>
+                </SheetContent>
+            </Sheet>
         </div>
     )
 }

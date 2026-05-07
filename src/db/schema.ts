@@ -35,12 +35,20 @@ export const pipelineStepStatusEnum = pgEnum("pipeline_step_status", ["running",
 export const integrationHealthStatusEnum = pgEnum("integration_health_status", ["success", "failed"]);
 export const userRoleEnum = pgEnum("user_role", ["user", "superadmin"]);
 export const knowledgeTypeEnum = pgEnum("knowledge_type", ["product", "company", "active_promo"]);
+export const messagingPlatformEnum = pgEnum("messaging_platform", ["telegram", "whatsapp"]);
+export const messagingConnectionStatusEnum = pgEnum("messaging_connection_status", [
+  "disconnected",
+  "connecting",
+  "waiting_for_scan",
+  "connected",
+  "failed",
+]);
 export const documentTemplateTypeEnum = pgEnum("document_template_type", [
   "offering_letter",
   "invoice",
   "promotional_letter",
 ]);
-export const telegramReplyJobStatusEnum = pgEnum("telegram_reply_job_status", [
+export const messageReplyJobStatusEnum = pgEnum("message_reply_job_status", [
   "pending",
   "processing",
   "succeeded",
@@ -62,9 +70,10 @@ export const organizations = pgTable("organizations", {
   id: uuid("id").defaultRandom().primaryKey(),
   ownerUserId: text("owner_user_id").references(() => users.id, { onDelete: "set null" }),
   name: varchar("name", { length: 160 }).notNull(),
-  telegramBotToken: text("telegram_bot_token").notNull(),
-  telegramWebhookSecret: text("telegram_webhook_secret").notNull(),
+    telegramBotToken: text("telegram_bot_token"),
+    telegramWebhookSecret: text("telegram_webhook_secret"),
   isAgentOnline: boolean("is_agent_online").notNull().default(false),
+  hasCompletedOnboarding: boolean("has_completed_onboarding").notNull().default(false),
   brandVoice: text("brand_voice").notNull().default(defaultAgentBrandVoice),
   replyInstructions: text("reply_instructions")
     .notNull()
@@ -155,6 +164,10 @@ export const leads = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     telegramUserId: varchar("telegram_user_id", { length: 64 }).notNull(),
+    platform: messagingPlatformEnum("platform").notNull().default("telegram"),
+    externalContactId: varchar("external_contact_id", { length: 160 }),
+    externalChatId: varchar("external_chat_id", { length: 160 }),
+    displayName: varchar("display_name", { length: 160 }),
     name: varchar("name", { length: 160 }),
     phone: varchar("phone", { length: 64 }),
     intentScore: integer("intent_score").notNull().default(0),
@@ -165,7 +178,35 @@ export const leads = pgTable(
   },
   (table) => [
     uniqueIndex("leads_org_telegram_user_unique").on(table.organizationId, table.telegramUserId),
+    uniqueIndex("leads_org_platform_contact_unique").on(table.organizationId, table.platform, table.externalContactId),
     index("leads_organization_id_idx").on(table.organizationId),
+    index("leads_org_platform_idx").on(table.organizationId, table.platform),
+  ],
+);
+
+export const messagingConnections = pgTable(
+  "messaging_connections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    platform: messagingPlatformEnum("platform").notNull(),
+    status: messagingConnectionStatusEnum("status").notNull().default("disconnected"),
+    displayName: varchar("display_name", { length: 160 }),
+    externalId: varchar("external_id", { length: 160 }),
+    credentials: jsonb("credentials").$type<Record<string, unknown>>().notNull().default({}),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    lastStatusAt: timestamp("last_status_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("messaging_connections_org_platform_unique").on(table.organizationId, table.platform),
+    index("messaging_connections_platform_external_idx").on(table.platform, table.externalId),
+    index("messaging_connections_organization_id_idx").on(table.organizationId),
   ],
 );
 
@@ -181,12 +222,22 @@ export const messages = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     sender: messageSenderEnum("sender").notNull(),
+    platform: messagingPlatformEnum("platform").notNull().default("telegram"),
+    externalMessageId: varchar("external_message_id", { length: 200 }),
+    externalChatId: varchar("external_chat_id", { length: 160 }),
+    messageType: varchar("message_type", { length: 80 }).notNull().default("text"),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index("messages_lead_id_idx").on(table.leadId),
     index("messages_organization_id_idx").on(table.organizationId),
+    uniqueIndex("messages_org_platform_external_message_unique").on(
+      table.organizationId,
+      table.platform,
+      table.externalMessageId,
+    ),
+    index("messages_org_platform_chat_idx").on(table.organizationId, table.platform, table.externalChatId),
   ],
 );
 
@@ -307,8 +358,8 @@ export const integrationHealthEvents = pgTable(
   ],
 );
 
-export const telegramReplyJobs = pgTable(
-  "telegram_reply_jobs",
+export const messageReplyJobs = pgTable(
+  "message_reply_jobs",
   {
     id: uuid("id").defaultRandom().primaryKey(),
     organizationId: uuid("organization_id")
@@ -318,9 +369,10 @@ export const telegramReplyJobs = pgTable(
       .notNull()
       .references(() => leads.id, { onDelete: "cascade" }),
     pipelineRunId: uuid("pipeline_run_id").references(() => pipelineRuns.id, { onDelete: "set null" }),
-    telegramUserId: varchar("telegram_user_id", { length: 64 }).notNull(),
-    chatId: varchar("chat_id", { length: 64 }).notNull(),
-    status: telegramReplyJobStatusEnum("status").notNull().default("pending"),
+    platform: messagingPlatformEnum("platform").notNull(),
+    externalContactId: varchar("external_contact_id", { length: 160 }).notNull(),
+    externalChatId: varchar("external_chat_id", { length: 160 }).notNull(),
+    status: messageReplyJobStatusEnum("status").notNull().default("pending"),
     runAfter: timestamp("run_after", { withTimezone: true }).notNull(),
     version: integer("version").notNull().default(1),
     lockedVersion: integer("locked_version"),
@@ -333,25 +385,27 @@ export const telegramReplyJobs = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("telegram_reply_jobs_unique_conversation_idx").on(
+    uniqueIndex("message_reply_jobs_unique_conversation_idx").on(
       table.organizationId,
-      table.telegramUserId,
-      table.chatId,
+      table.platform,
+      table.externalContactId,
+      table.externalChatId,
     ),
-    index("telegram_reply_jobs_due_idx").on(table.status, table.runAfter),
-    index("telegram_reply_jobs_lead_idx").on(table.leadId),
-    index("telegram_reply_jobs_pipeline_run_idx").on(table.pipelineRunId),
+    index("message_reply_jobs_due_idx").on(table.status, table.runAfter),
+    index("message_reply_jobs_lead_idx").on(table.leadId),
+    index("message_reply_jobs_pipeline_run_idx").on(table.pipelineRunId),
   ],
 );
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
   leads: many(leads),
   messages: many(messages),
+  messagingConnections: many(messagingConnections),
   knowledgeVault: many(knowledgeVault),
   pipelineRuns: many(pipelineRuns),
   pipelineSteps: many(pipelineSteps),
   integrationHealthEvents: many(integrationHealthEvents),
-  telegramReplyJobs: many(telegramReplyJobs),
+  messageReplyJobs: many(messageReplyJobs),
 }));
 
 export const leadsRelations = relations(leads, ({ one, many }) => ({
@@ -362,7 +416,7 @@ export const leadsRelations = relations(leads, ({ one, many }) => ({
   messages: many(messages),
   pipelineRuns: many(pipelineRuns),
   pipelineSteps: many(pipelineSteps),
-  telegramReplyJobs: many(telegramReplyJobs),
+  messageReplyJobs: many(messageReplyJobs),
 }));
 
 export const messagesRelations = relations(messages, ({ one }) => ({
@@ -372,6 +426,13 @@ export const messagesRelations = relations(messages, ({ one }) => ({
   }),
   organization: one(organizations, {
     fields: [messages.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const messagingConnectionsRelations = relations(messagingConnections, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [messagingConnections.organizationId],
     references: [organizations.id],
   }),
 }));
@@ -417,17 +478,17 @@ export const integrationHealthEventsRelations = relations(integrationHealthEvent
   }),
 }));
 
-export const telegramReplyJobsRelations = relations(telegramReplyJobs, ({ one }) => ({
+export const messageReplyJobsRelations = relations(messageReplyJobs, ({ one }) => ({
   organization: one(organizations, {
-    fields: [telegramReplyJobs.organizationId],
+    fields: [messageReplyJobs.organizationId],
     references: [organizations.id],
   }),
   lead: one(leads, {
-    fields: [telegramReplyJobs.leadId],
+    fields: [messageReplyJobs.leadId],
     references: [leads.id],
   }),
   pipelineRun: one(pipelineRuns, {
-    fields: [telegramReplyJobs.pipelineRunId],
+    fields: [messageReplyJobs.pipelineRunId],
     references: [pipelineRuns.id],
   }),
 }));
@@ -439,17 +500,20 @@ export const schema = {
   sessions,
   verificationTokens,
   authenticators,
+  messagingConnections,
   leads,
   messages,
   knowledgeVault,
   pipelineRuns,
   pipelineSteps,
   integrationHealthEvents,
-  telegramReplyJobs,
+  messageReplyJobs,
   messageSenderEnum,
   qualificationStatusEnum,
+  messagingPlatformEnum,
+  messagingConnectionStatusEnum,
   pipelineRunStatusEnum,
   pipelineStepStatusEnum,
   integrationHealthStatusEnum,
-  telegramReplyJobStatusEnum,
+  messageReplyJobStatusEnum,
 };

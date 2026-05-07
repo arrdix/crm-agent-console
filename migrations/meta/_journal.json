@@ -120,6 +120,27 @@
       "when": 1777975200000,
       "tag": "0016_drop_document_template_json",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1778000404000,
+      "tag": "0017_completed_onboarding_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1778061600000,
+      "tag": "0018_multi_platform_messaging",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1778148000000,
+      "tag": "0019_drop_telegram_reply_jobs",
+      "breakpoints": true
     }
   ]
 }

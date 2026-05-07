@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { requireDb } from "@/db/require-db";
-import { leads, messages, organizations, telegramReplyJobs } from "@/db/schema";
+import { leads, messageReplyJobs, messages, organizations } from "@/db/schema";
 import { generateAgentReply, type PipelineResult } from "@/lib/ai/pipeline";
 import {
   finishPipelineRun,
@@ -23,18 +23,20 @@ import {
   generatePromotionalPdf,
   type PromotionalPdfTemplateId,
 } from "@/lib/pdf/promotional";
-import { sendTelegramDocument, sendTelegramMessage } from "@/lib/telegram";
+import { getRequiredMessagingConnection } from "@/lib/messaging/connections";
+import { sendProviderMedia, sendProviderText } from "@/lib/messaging/providers";
+import type { MessagingPlatform } from "@/lib/messaging/types";
 
 export const AGENT_REPLY_DEBOUNCE_MS = 1 * 60 * 1000;
-export const TELEGRAM_REPLY_JOB_STALE_MS = 15 * 60 * 1000;
-
-type TelegramReplyJobClaim = {
+export const MESSAGE_REPLY_JOB_STALE_MS = 15 * 60 * 1000;
+type MessageReplyJobClaim = {
   id: string;
   organizationId: string;
   leadId: string;
   pipelineRunId: string | null;
-  telegramUserId: string;
-  chatId: string;
+  platform: MessagingPlatform;
+  externalContactId: string;
+  externalChatId: string;
   version: number;
   lockedVersion: number;
   lockedAt: Date;
@@ -70,7 +72,7 @@ function normalizeNullableTimestamp(value: Date | string | null): Date | null {
   return value ? normalizeTimestamp(value) : null;
 }
 
-async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<PendingReplyBatch | null> {
+async function loadPendingReplyBatch(job: MessageReplyJobClaim): Promise<PendingReplyBatch | null> {
   const db = requireDb();
   const [organization] = await db
     .select()
@@ -89,7 +91,8 @@ async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<Pendin
       and(
         eq(leads.id, job.leadId),
         eq(leads.organizationId, job.organizationId),
-        eq(leads.telegramUserId, job.telegramUserId),
+        eq(leads.platform, job.platform),
+        eq(leads.externalContactId, job.externalContactId),
       ),
     )
     .limit(1);
@@ -98,7 +101,7 @@ async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<Pendin
     throw new Error("Lead not found for reply job.");
   }
 
-  const chatCondition = sql`${messages.metadata}->>'chatId' = ${job.chatId}`;
+  const chatCondition = eq(messages.externalChatId, job.externalChatId);
   let lowerBound = job.processedUntil;
 
   if (!lowerBound) {
@@ -116,6 +119,7 @@ async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<Pendin
     eq(messages.organizationId, job.organizationId),
     eq(messages.leadId, job.leadId),
     eq(messages.sender, "user" as const),
+    eq(messages.platform, job.platform),
     chatCondition,
     lte(messages.createdAt, job.lockedAt),
   ];
@@ -148,15 +152,17 @@ async function loadPendingReplyBatch(job: TelegramReplyJobClaim): Promise<Pendin
 
 async function sendReplyMessages(input: {
   organization: typeof organizations.$inferSelect;
-  chatId: number;
+  lead: typeof leads.$inferSelect;
+  platform: MessagingPlatform;
   replyMessages: string[];
 }) {
-  for (let index = 0; index < input.replyMessages.length; index += 1) {
-    const sentMessage = await sendTelegramMessage(input.organization.telegramBotToken, input.chatId, input.replyMessages[index]);
+  const connection = await getRequiredMessagingConnection({
+    organizationId: input.organization.id,
+    platform: input.platform,
+  });
 
-    if (!sentMessage) {
-      throw new Error("Telegram sendMessage returned false.");
-    }
+  for (let index = 0; index < input.replyMessages.length; index += 1) {
+    await sendProviderText(connection, input.lead, input.replyMessages[index]);
 
     if (index < input.replyMessages.length - 1) {
       await wait(600);
@@ -164,64 +170,73 @@ async function sendReplyMessages(input: {
   }
 }
 
-export async function enqueueTelegramReplyJob(input: {
+export async function enqueueMessageReplyJob(input: {
   organizationId: string;
   leadId: string;
   pipelineRunId: string | null;
-  telegramUserId: string;
-  chatId: number;
+  platform: MessagingPlatform;
+  externalContactId: string;
+  externalChatId: string;
 }): Promise<{ pipelineRunId: string | null }> {
   const runAfter = new Date(Date.now() + AGENT_REPLY_DEBOUNCE_MS);
 
   const [job] = await requireDb()
-    .insert(telegramReplyJobs)
+    .insert(messageReplyJobs)
     .values({
       organizationId: input.organizationId,
       leadId: input.leadId,
       pipelineRunId: input.pipelineRunId,
-      telegramUserId: input.telegramUserId,
-      chatId: input.chatId.toString(),
+      platform: input.platform,
+      externalContactId: input.externalContactId,
+      externalChatId: input.externalChatId,
       status: "pending",
       runAfter,
     })
     .onConflictDoUpdate({
-      target: [telegramReplyJobs.organizationId, telegramReplyJobs.telegramUserId, telegramReplyJobs.chatId],
+      target: [
+        messageReplyJobs.organizationId,
+        messageReplyJobs.platform,
+        messageReplyJobs.externalContactId,
+        messageReplyJobs.externalChatId,
+      ],
       set: {
         leadId: input.leadId,
         pipelineRunId: sql`
           case
-            when ${telegramReplyJobs.status} = 'pending'
-              and ${telegramReplyJobs.pipelineRunId} is not null
-              then ${telegramReplyJobs.pipelineRunId}
+            when ${messageReplyJobs.status} = 'pending'
+              and ${messageReplyJobs.pipelineRunId} is not null
+              then ${messageReplyJobs.pipelineRunId}
             else ${input.pipelineRunId}::uuid
           end
         `,
         runAfter,
-        status: sql`case when ${telegramReplyJobs.status} = 'processing' then ${telegramReplyJobs.status} else 'pending'::telegram_reply_job_status end`,
-        version: sql`${telegramReplyJobs.version} + 1`,
+        status: sql`case when ${messageReplyJobs.status} = 'processing' then ${messageReplyJobs.status} else 'pending'::message_reply_job_status end`,
+        version: sql`${messageReplyJobs.version} + 1`,
         lastErrorSummary: null,
         updatedAt: sql`now()`,
       },
     })
-    .returning({ pipelineRunId: telegramReplyJobs.pipelineRunId });
+    .returning({ pipelineRunId: messageReplyJobs.pipelineRunId });
 
   return { pipelineRunId: job?.pipelineRunId ?? null };
 }
 
-export async function findReusablePendingTelegramReplyPipelineRunId(input: {
+export async function findReusablePendingMessageReplyPipelineRunId(input: {
   organizationId: string;
-  telegramUserId: string;
-  chatId: number;
+  platform: MessagingPlatform;
+  externalContactId: string;
+  externalChatId: string;
 }): Promise<string | null> {
   const [job] = await requireDb()
-    .select({ pipelineRunId: telegramReplyJobs.pipelineRunId })
-    .from(telegramReplyJobs)
+    .select({ pipelineRunId: messageReplyJobs.pipelineRunId })
+    .from(messageReplyJobs)
     .where(
       and(
-        eq(telegramReplyJobs.organizationId, input.organizationId),
-        eq(telegramReplyJobs.telegramUserId, input.telegramUserId),
-        eq(telegramReplyJobs.chatId, input.chatId.toString()),
-        eq(telegramReplyJobs.status, "pending"),
+        eq(messageReplyJobs.organizationId, input.organizationId),
+        eq(messageReplyJobs.platform, input.platform),
+        eq(messageReplyJobs.externalContactId, input.externalContactId),
+        eq(messageReplyJobs.externalChatId, input.externalChatId),
+        eq(messageReplyJobs.status, "pending"),
       ),
     )
     .limit(1);
@@ -229,15 +244,15 @@ export async function findReusablePendingTelegramReplyPipelineRunId(input: {
   return job?.pipelineRunId ?? null;
 }
 
-export async function markStaleTelegramReplyJobsFailed() {
-  const staleBefore = new Date(Date.now() - TELEGRAM_REPLY_JOB_STALE_MS).toISOString();
+export async function markStaleMessageReplyJobsFailed() {
+  const staleBefore = new Date(Date.now() - MESSAGE_REPLY_JOB_STALE_MS).toISOString();
 
   await requireDb().execute(sql`
-    update telegram_reply_jobs
+    update message_reply_jobs
     set
       status = case
-        when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
-        else 'failed'::telegram_reply_job_status
+        when version > coalesce(locked_version, 0) then 'pending'::message_reply_job_status
+        else 'failed'::message_reply_job_status
       end,
       locked_at = null,
       locked_by = null,
@@ -251,12 +266,12 @@ export async function markStaleTelegramReplyJobsFailed() {
   `);
 }
 
-export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim | null> {
+export async function claimDueMessageReplyJob(): Promise<MessageReplyJobClaim | null> {
   const workerId = `next-worker-${process.pid}-${randomUUID()}`;
-  const rows = await requireDb().execute<TelegramReplyJobClaim>(sql`
+  const rows = await requireDb().execute<MessageReplyJobClaim>(sql`
     with candidate as (
       select id
-      from telegram_reply_jobs
+      from message_reply_jobs
       where (
           status = 'pending'
           or (
@@ -269,7 +284,7 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
       for update skip locked
       limit 1
     )
-    update telegram_reply_jobs
+    update message_reply_jobs
     set
       status = 'processing',
       locked_version = version,
@@ -278,18 +293,19 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
       attempts = attempts + 1,
       updated_at = now()
     from candidate
-    where telegram_reply_jobs.id = candidate.id
+    where message_reply_jobs.id = candidate.id
     returning
-      telegram_reply_jobs.id,
-      telegram_reply_jobs.organization_id as "organizationId",
-      telegram_reply_jobs.lead_id as "leadId",
-      telegram_reply_jobs.pipeline_run_id as "pipelineRunId",
-      telegram_reply_jobs.telegram_user_id as "telegramUserId",
-      telegram_reply_jobs.chat_id as "chatId",
-      telegram_reply_jobs.version,
-      telegram_reply_jobs.locked_version as "lockedVersion",
-      telegram_reply_jobs.locked_at as "lockedAt",
-      telegram_reply_jobs.processed_until as "processedUntil"
+      message_reply_jobs.id,
+      message_reply_jobs.organization_id as "organizationId",
+      message_reply_jobs.lead_id as "leadId",
+      message_reply_jobs.pipeline_run_id as "pipelineRunId",
+      message_reply_jobs.platform,
+      message_reply_jobs.external_contact_id as "externalContactId",
+      message_reply_jobs.external_chat_id as "externalChatId",
+      message_reply_jobs.version,
+      message_reply_jobs.locked_version as "lockedVersion",
+      message_reply_jobs.locked_at as "lockedAt",
+      message_reply_jobs.processed_until as "processedUntil"
   `);
 
   const row = rows[0];
@@ -305,14 +321,14 @@ export async function claimDueTelegramReplyJob(): Promise<TelegramReplyJobClaim 
   };
 }
 
-async function finishTelegramReplyJob(job: TelegramReplyJobClaim, status: "succeeded" | "failed", errorSummary?: string) {
+async function finishMessageReplyJob(job: MessageReplyJobClaim, status: "succeeded" | "failed", errorSummary?: string) {
   if (status === "succeeded") {
     await requireDb().execute(sql`
-      update telegram_reply_jobs
+      update message_reply_jobs
       set
         status = case
-          when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
-          else 'succeeded'::telegram_reply_job_status
+          when version > coalesce(locked_version, 0) then 'pending'::message_reply_job_status
+          else 'succeeded'::message_reply_job_status
         end,
         processed_until = locked_at,
         locked_at = null,
@@ -326,11 +342,11 @@ async function finishTelegramReplyJob(job: TelegramReplyJobClaim, status: "succe
   }
 
   await requireDb().execute(sql`
-    update telegram_reply_jobs
+    update message_reply_jobs
     set
       status = case
-        when version > coalesce(locked_version, 0) then 'pending'::telegram_reply_job_status
-        else 'failed'::telegram_reply_job_status
+        when version > coalesce(locked_version, 0) then 'pending'::message_reply_job_status
+        else 'failed'::message_reply_job_status
       end,
       processed_until = case
         when version > coalesce(locked_version, 0) then locked_at
@@ -370,8 +386,9 @@ function documentActionName(documentType: DocumentTemplateType) {
 
 async function handleDocumentPdf(input: {
   organization: typeof organizations.$inferSelect;
+  lead: typeof leads.$inferSelect;
   leadId: string;
-  chatId: number;
+  platform: MessagingPlatform;
   result: PipelineResult;
   traceRun: PipelineTraceRun | null;
 }) {
@@ -396,6 +413,15 @@ async function handleDocumentPdf(input: {
         const selectedTemplate = await resolveDefaultDocumentTemplate({
           organizationId: input.organization.id,
           documentType: documentAction.documentType,
+        });
+        await recordCompletedStep(input.traceRun, "document_template_selection", {
+          metadata: {
+            documentType: selectedTemplate.documentType,
+            templateId: selectedTemplate.templateId,
+            templateName: selectedTemplate.templateName,
+            templateSource: selectedTemplate.isPersisted ? "company_default" : "built_in_starter",
+            starterTemplateId: selectedTemplate.starterTemplateId,
+          },
         });
         const issuedAt = new Date();
         let filename: string;
@@ -431,28 +457,34 @@ async function handleDocumentPdf(input: {
           documentNumber = offeringData.meta.offerId;
         }
 
-        const sentDocument = await sendTelegramDocument(
-          input.organization.telegramBotToken,
-          input.chatId,
+        const connection = await getRequiredMessagingConnection({
+          organizationId: input.organization.id,
+          platform: input.platform,
+        });
+        const sentDocument = await sendProviderMedia(
+          connection,
+          input.lead,
           pdfBuffer,
           filename,
           documentCaption(documentAction.documentType),
         );
-
-        if (!sentDocument) {
-          throw new Error("Telegram sendDocument returned false.");
-        }
+        const generatedDocumentId =
+          typeof sentDocument.metadata?.generatedDocumentId === "number" || typeof sentDocument.metadata?.generatedDocumentId === "string"
+            ? sentDocument.metadata.generatedDocumentId
+            : null;
 
         return {
           documentNumber,
           documentType: documentAction.documentType,
           filename,
-          generatedDocumentId: sentDocument.messageId,
-          telegramFileId: sentDocument.fileId,
-          telegramFileUniqueId: sentDocument.fileUniqueId,
+          generatedDocumentId,
+          providerStatus: sentDocument.status,
+          providerMetadata: sentDocument.metadata ?? {},
           templateId: selectedTemplate.templateId,
           starterTemplateId: selectedTemplate.starterTemplateId,
           templateName: selectedTemplate.templateName,
+          templateSource: selectedTemplate.isPersisted ? "company_default" : "built_in_starter",
+          templateIsPersisted: selectedTemplate.isPersisted,
         };
       },
     );
@@ -462,6 +494,9 @@ async function handleDocumentPdf(input: {
       organizationId: input.organization.id,
       content: `PDF document sent: ${pdfResult.filename}`,
       sender: "ai",
+      platform: input.platform,
+      externalChatId: input.lead.externalChatId,
+      messageType: "document",
       metadata: {
         action: documentActionName(pdfResult.documentType),
         documentType: pdfResult.documentType,
@@ -471,18 +506,20 @@ async function handleDocumentPdf(input: {
         templateId: pdfResult.templateId,
         starterTemplateId: pdfResult.starterTemplateId,
         templateName: pdfResult.templateName,
-        telegramFileId: pdfResult.telegramFileId,
-        telegramFileUniqueId: pdfResult.telegramFileUniqueId,
+        templateSource: pdfResult.templateSource,
+        templateIsPersisted: pdfResult.templateIsPersisted,
+        providerStatus: pdfResult.providerStatus,
+        providerMetadata: pdfResult.providerMetadata,
       },
     });
   } catch (error) {
     console.error("Document PDF action failed", error);
 
-    await sendTelegramMessage(
-      input.organization.telegramBotToken,
-      input.chatId,
-      "Maaf kak, PDF-nya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.",
-    );
+    const connection = await getRequiredMessagingConnection({
+      organizationId: input.organization.id,
+      platform: input.platform,
+    });
+    await sendProviderText(connection, input.lead, "Maaf kak, PDF-nya belum bisa dibuat karena ada kendala teknis. Saya bantu ulang sebentar lagi ya.");
 
     await finishPipelineRun(input.traceRun, {
       status: "failed",
@@ -494,7 +531,7 @@ async function handleDocumentPdf(input: {
   }
 }
 
-export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
+export async function processMessageReplyJob(job: MessageReplyJobClaim) {
   const existingTraceRun = await loadPipelineRun({
     id: job.pipelineRunId,
     organizationId: job.organizationId,
@@ -505,8 +542,8 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
     (await startPipelineRun({
       organizationId: job.organizationId,
       leadId: job.leadId,
-      trigger: "telegram_reply",
-      inputSummary: "Telegram reply job claimed; loading unanswered messages.",
+      trigger: "message_reply",
+      inputSummary: "Messaging reply job claimed; loading unanswered messages.",
     }));
 
   await recordCompletedStep(traceRun, "reply_job_claim", {
@@ -527,7 +564,8 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       "reply_job_load",
       {
         metadata: {
-          chatId: job.chatId,
+          platform: job.platform,
+          externalChatId: job.externalChatId,
         },
       },
       () => loadPendingReplyBatch(job),
@@ -537,7 +575,7 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       status: "failed",
       errorSummary: summarizeError(error),
     });
-    await finishTelegramReplyJob(job, "failed", summarizeError(error));
+    await finishMessageReplyJob(job, "failed", summarizeError(error));
 
     throw error;
   }
@@ -547,12 +585,11 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       status: "success",
       outputSummary: "No unanswered user messages.",
     });
-    await finishTelegramReplyJob(job, "succeeded");
+    await finishMessageReplyJob(job, "succeeded");
 
     return { processed: false, reason: "No unanswered user messages." };
   }
 
-  const chatId = Number(job.chatId);
   await updatePipelineRunStart(
     traceRun,
     batch.firstMessageAt,
@@ -565,7 +602,8 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       metadata: {
         messageCount: batch.messages.length,
         characterCount: batch.queryText.length,
-        telegramUserId: job.telegramUserId,
+        platform: job.platform,
+        externalContactId: job.externalContactId,
       },
     });
   }
@@ -600,7 +638,7 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       status: "failed",
       errorSummary: summarizeError(error),
     });
-    await finishTelegramReplyJob(job, "failed", summarizeError(error));
+    await finishMessageReplyJob(job, "failed", summarizeError(error));
 
     throw error;
   }
@@ -610,7 +648,7 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
       status: "dropped",
       outputSummary: result.reason ?? "Message dropped by spam check.",
     });
-    await finishTelegramReplyJob(job, "succeeded");
+    await finishMessageReplyJob(job, "succeeded");
 
     return { processed: true, status: "dropped" };
   }
@@ -621,26 +659,28 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
     try {
       await traceStep(
         traceRun,
-        "telegram_send",
+        "message_send",
         {
           metadata: {
+            platform: job.platform,
             replyMessageCount: replyMessages.length,
           },
         },
         () =>
           sendReplyMessages({
             organization: batch.organization,
-            chatId,
+            lead: batch.lead,
+            platform: job.platform,
             replyMessages,
           }),
       );
     } catch (error) {
       await finishPipelineRun(traceRun, {
         status: "failed",
-        outputSummary: `Generated ${replyMessages.length} reply message(s), but Telegram send failed.`,
+        outputSummary: `Generated ${replyMessages.length} reply message(s), but provider send failed.`,
         errorSummary: summarizeError(error),
       });
-      await finishTelegramReplyJob(job, "failed", summarizeError(error));
+      await finishMessageReplyJob(job, "failed", summarizeError(error));
 
       throw error;
     }
@@ -649,13 +689,14 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
   try {
     await handleDocumentPdf({
       organization: batch.organization,
+      lead: batch.lead,
       leadId: batch.lead.id,
-      chatId,
+      platform: job.platform,
       result,
       traceRun,
     });
   } catch (error) {
-    await finishTelegramReplyJob(job, "failed", summarizeError(error));
+    await finishMessageReplyJob(job, "failed", summarizeError(error));
 
     throw error;
   }
@@ -664,19 +705,19 @@ export async function processTelegramReplyJob(job: TelegramReplyJobClaim) {
     status: "success",
     outputSummary: `Generated ${result.replyMessages?.length ?? 0} reply message(s); document action ${result.documentAction?.type ?? "none"}.`,
   });
-  await finishTelegramReplyJob(job, "succeeded");
+  await finishMessageReplyJob(job, "succeeded");
 
   return { processed: true, status: "success" };
 }
 
-export async function processNextDueTelegramReplyJob() {
-  await markStaleTelegramReplyJobsFailed();
+export async function processNextDueMessageReplyJob() {
+  await markStaleMessageReplyJobsFailed();
 
-  const job = await claimDueTelegramReplyJob();
+  const job = await claimDueMessageReplyJob();
 
   if (!job) {
     return { processed: false, reason: "No due jobs." };
   }
 
-  return processTelegramReplyJob(job);
+  return processMessageReplyJob(job);
 }

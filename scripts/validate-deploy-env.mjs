@@ -47,7 +47,7 @@ if (missingRuntimeKeys.length) {
     [
       `Missing runtime environment variables: ${missingRuntimeKeys.join(", ")}`,
       "::error title=Missing cron worker secret::Set CRON_SECRET in the Vercel Production environment.",
-      "Supabase Cron uses this secret to call the Telegram reply worker endpoint.",
+      "Supabase Cron uses this secret to call the messaging reply worker endpoint.",
     ].join("\n"),
   );
   process.exit(1);

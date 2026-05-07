@@ -32,8 +32,18 @@ export type PipelineTraceRunView = {
   steps: PipelineTraceStepView[];
 };
 
-function leadLabel(name: string | null, telegramUserId: string | null) {
-  return name?.trim() || (telegramUserId ? `Telegram user ${telegramUserId}` : "Unknown lead");
+function leadLabel(input: {
+  name?: string | null;
+  leadName?: string | null;
+  displayName?: string | null;
+  platform: "telegram" | "whatsapp" | null;
+  externalContactId: string | null;
+  telegramUserId: string | null;
+}) {
+  const platform = input.platform === "whatsapp" ? "WhatsApp" : "Telegram";
+  const contactId = input.externalContactId ?? input.telegramUserId;
+
+  return input.name?.trim() || input.leadName?.trim() || input.displayName?.trim() || (contactId ? `${platform} contact ${contactId}` : "Unknown lead");
 }
 
 export async function listPipelineTracesForOrganization(
@@ -53,6 +63,9 @@ export async function listPipelineTracesForOrganization(
       startedAt: pipelineRuns.startedAt,
       completedAt: pipelineRuns.completedAt,
       leadName: leads.name,
+      displayName: leads.displayName,
+      platform: leads.platform,
+      externalContactId: leads.externalContactId,
       telegramUserId: leads.telegramUserId,
     })
     .from(pipelineRuns)
@@ -87,7 +100,7 @@ export async function listPipelineTracesForOrganization(
   return runRows.map((run) => ({
     id: run.id,
     leadId: run.leadId,
-    leadName: leadLabel(run.leadName, run.telegramUserId),
+    leadName: leadLabel(run),
     trigger: run.trigger,
     status: run.status,
     durationMs: run.durationMs,
@@ -150,6 +163,9 @@ export async function getPipelineTraceRunForOrganization(
       startedAt: pipelineRuns.startedAt,
       completedAt: pipelineRuns.completedAt,
       leadName: leads.name,
+      displayName: leads.displayName,
+      platform: leads.platform,
+      externalContactId: leads.externalContactId,
       telegramUserId: leads.telegramUserId,
     })
     .from(pipelineRuns)
@@ -180,7 +196,7 @@ export async function getPipelineTraceRunForOrganization(
   return {
     id: runRow.id,
     leadId: runRow.leadId,
-    leadName: leadLabel(runRow.leadName, runRow.telegramUserId),
+    leadName: leadLabel(runRow),
     trigger: runRow.trigger,
     status: runRow.status,
     durationMs: runRow.durationMs,

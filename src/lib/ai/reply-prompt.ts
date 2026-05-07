@@ -33,7 +33,7 @@ export function buildAgentReplyPrompt({
   const today = new Date().toISOString().slice(0, 10);
 
   return [
-    "You are a Telegram CRM AI agent replying to a lead.",
+    "You are a CRM AI agent replying to a lead in a messaging conversation.",
     `Organization: ${organization.name}`,
     `Today: ${today}`,
     `Brand voice:\n${organization.brandVoice}`,
@@ -44,7 +44,7 @@ export function buildAgentReplyPrompt({
     `Relevant knowledge:\n${knowledgeChunks.map((chunk) => `- ${chunk.chunkText}`).join("\n") || "- No matching knowledge found."}`,
     `Recent conversation:\n${recentMessages.map((message) => `${message.sender}: ${message.content}`).join("\n")}`,
     [
-      "Return the next Telegram reply as JSON with this exact shape:",
+      "Return the next messaging reply as JSON with this exact shape:",
       '{"messages": ["message bubble 1", "optional message bubble 2"], "documentAction": {"type": "none"}}',
       "Return 1 or 2 message bubbles.",
       "Use 1 bubble for short acknowledgements, confirmations, or simple one-sentence replies.",

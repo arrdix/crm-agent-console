@@ -435,7 +435,7 @@ export function LeadsView({ data }: { data: LeadListResult }) {
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-10">
                         <EmptyState
                             title="No leads"
-                            description="New Telegram conversations will appear here after the webhook receives messages."
+                            description="New messaging conversations will appear here after connected webhooks receive messages."
                         />
                     </div>
                 )}

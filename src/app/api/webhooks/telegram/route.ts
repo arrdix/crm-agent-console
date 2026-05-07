@@ -12,8 +12,8 @@ import {
 } from "@/lib/ai/pipeline-trace";
 import {
   AGENT_REPLY_DEBOUNCE_MS,
-  enqueueTelegramReplyJob,
-  findReusablePendingTelegramReplyPipelineRunId,
+  enqueueMessageReplyJob,
+  findReusablePendingMessageReplyPipelineRunId,
 } from "@/lib/ai/reply-debounce";
 import { publishMessageNotification, publishTraceRunNotification } from "@/lib/pusher";
 import type { PipelineTraceRunView } from "@/lib/pipeline-traces";
@@ -113,19 +113,32 @@ export async function POST(request: NextRequest) {
     const displayName = displayNameFromTelegramUser(message.from);
     const recorded = await recordIncomingMessage({
       organization,
+      platform: "telegram",
+      externalMessageId: `telegram:${message.message_id}`,
+      externalContactId: telegramUserId,
+      externalChatId: chatId.toString(),
       telegramUserId,
       displayName,
       messageText: text,
       telegramMessageId: message.message_id,
       chatId,
+      messageType: "text",
+      providerMetadata: {
+        updateId: update.update_id,
+      },
     });
 
-    const reusablePipelineRunId = await findReusablePendingTelegramReplyPipelineRunId({
+    if (!recorded.wasNewMessage) {
+      return Response.json({ ok: true, duplicate: true });
+    }
+
+    const reusablePipelineRunId = await findReusablePendingMessageReplyPipelineRunId({
       organizationId: organization.id,
-      telegramUserId,
-      chatId,
+      platform: "telegram",
+      externalContactId: telegramUserId,
+      externalChatId: chatId.toString(),
     });
-    const inputSummary = "Inbound Telegram message received; waiting for nearby follow-ups.";
+    const inputSummary = "Inbound message received; waiting for nearby follow-ups.";
     const traceRun =
       (await loadPipelineRun({
         id: reusablePipelineRunId,
@@ -135,7 +148,7 @@ export async function POST(request: NextRequest) {
       (await startPipelineRun({
         organizationId: organization.id,
         leadId: recorded.leadId,
-        trigger: "telegram_reply",
+        trigger: "message_reply",
         inputSummary,
       }));
 
@@ -145,7 +158,8 @@ export async function POST(request: NextRequest) {
       metadata: {
         messageCount: 1,
         characterCount: text.length,
-        telegramUserId,
+        platform: "telegram",
+        externalContactId: telegramUserId,
       },
     });
 
@@ -158,12 +172,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const enqueuedJob = await enqueueTelegramReplyJob({
+    const enqueuedJob = await enqueueMessageReplyJob({
       organizationId: organization.id,
       leadId: recorded.leadId,
       pipelineRunId: traceRun?.id ?? null,
-      telegramUserId,
-      chatId,
+      platform: "telegram",
+      externalContactId: telegramUserId,
+      externalChatId: chatId.toString(),
     });
 
     const traceNotification: PipelineTraceRunView | null =
@@ -172,7 +187,7 @@ export async function POST(request: NextRequest) {
             id: traceRun.id,
             leadId: recorded.leadId,
             leadName: leadLabel(recorded.notification.leadName, telegramUserId),
-            trigger: "telegram_reply",
+            trigger: "message_reply",
             status: "running",
             durationMs: null,
             inputSummary,

@@ -45,6 +45,8 @@ type ConversationMessage = {
 type Conversation = {
     id: string
     name: string
+    platform: 'telegram' | 'whatsapp'
+    externalContactId: string
     telegramUserId: string
     phone: string
     firstContact: string
@@ -140,6 +142,10 @@ function qualificationProgressStyle(status: QualificationStatus): CSSProperties 
     }
 }
 
+function platformLabel(platform: Conversation['platform']) {
+    return platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'
+}
+
 export function InboxView({ conversations }: InboxViewProps) {
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -157,14 +163,14 @@ export function InboxView({ conversations }: InboxViewProps) {
         ) ?? conversations[0]
     const clientInitials = chat ? getInitials(chat.name) : ''
     const qualificationScore = chat ? Math.max(0, Math.min(100, chat.qualificationScore)) : 0
-    const headerContactLine = chat ? chat.phone || `Telegram ${chat.telegramUserId}` : ''
+    const headerContactLine = chat ? chat.phone || `${platformLabel(chat.platform)} ${chat.externalContactId}` : ''
 
     if (!chat) {
         return (
             <div className="flex h-full items-center justify-center bg-[var(--app-bg)] p-6">
                 <EmptyState
                     title="No conversations yet"
-                    description="New Telegram leads will appear here after the webhook stores messages in the database."
+                    description="New messaging leads will appear here after connected webhooks store messages in the database."
                 />
             </div>
         )
@@ -216,6 +222,9 @@ export function InboxView({ conversations }: InboxViewProps) {
                                 >
                                     {item.intent}
                                 </Badge>
+                                <Badge tone={item.platform === 'whatsapp' ? 'success' : 'blue'}>
+                                    {platformLabel(item.platform)}
+                                </Badge>
                                 {item.unread ? (
                                     <span className="ml-auto rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-contrast)]">
                                         {item.unread}
@@ -245,6 +254,9 @@ export function InboxView({ conversations }: InboxViewProps) {
                             style={qualificationStyle(chat.qualificationStatus.status)}
                         >
                             {chat.intent}
+                        </Badge>
+                        <Badge tone={chat.platform === 'whatsapp' ? 'success' : 'blue'}>
+                            {platformLabel(chat.platform)}
                         </Badge>
                         <Button
                             variant="icon"
@@ -352,10 +364,10 @@ export function InboxView({ conversations }: InboxViewProps) {
                             <Hash className="mt-0.5 size-3.5 shrink-0 text-[var(--text-subtle)]" />
                             <div className="min-w-0">
                                 <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-subtle)]">
-                                    Telegram ID
+                                    Contact ID
                                 </p>
                                 <p className="mt-0.5 truncate text-xs text-[var(--text)]">
-                                    {chat.telegramUserId}
+                                    {chat.externalContactId}
                                 </p>
                             </div>
                         </div>

@@ -53,7 +53,9 @@ function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows:
 
       return {
         id: lead.id,
-        name: lead.name?.trim() || `Telegram user ${lead.telegramUserId}`,
+        name: lead.name?.trim() || lead.displayName?.trim() || `${lead.platform === "whatsapp" ? "WhatsApp" : "Telegram"} contact ${lead.externalContactId ?? lead.telegramUserId}`,
+        platform: lead.platform,
+        externalContactId: lead.externalContactId ?? lead.telegramUserId,
         telegramUserId: lead.telegramUserId,
         phone: lead.phone?.trim() || "",
         firstContact: formatDate(lead.createdAt),
@@ -82,6 +84,8 @@ function buildInboxData(leadRows: Array<typeof leads.$inferSelect>, messageRows:
     .map((conversation) => ({
       id: conversation.id,
       name: conversation.name,
+      platform: conversation.platform,
+      externalContactId: conversation.externalContactId,
       telegramUserId: conversation.telegramUserId,
       phone: conversation.phone,
       firstContact: conversation.firstContact,

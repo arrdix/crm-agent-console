@@ -35,7 +35,7 @@ type TraceRunResponse =
 const STEP_DETAILS: Record<string, { label: string; description: string }> = {
   message_received: {
     label: "Message received",
-    description: "Telegram sent the inbound message to Aura.",
+    description: "A connected messaging channel sent the inbound message to Aura.",
   },
   debounce_wait: {
     label: "Waited for follow-ups",
@@ -43,11 +43,11 @@ const STEP_DETAILS: Record<string, { label: string; description: string }> = {
   },
   reply_job_claim: {
     label: "Reply job claimed",
-    description: "A worker picked up the due Telegram reply job.",
+    description: "A worker picked up the due messaging reply job.",
   },
   reply_job_load: {
     label: "Conversation loaded",
-    description: "Aura gathered the unanswered Telegram messages for this lead.",
+    description: "Aura gathered the unanswered messages for this lead.",
   },
   spam_check: {
     label: "Spam checked",
@@ -63,7 +63,11 @@ const STEP_DETAILS: Record<string, { label: string; description: string }> = {
   },
   reply_generation: {
     label: "Reply drafted",
-    description: "The agent wrote the Telegram response.",
+    description: "The agent wrote the messaging response.",
+  },
+  message_send: {
+    label: "Reply sent",
+    description: "Aura delivered the generated message through the selected channel.",
   },
   telegram_send: {
     label: "Reply sent",
@@ -349,7 +353,7 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
       <div className="h-full overflow-auto p-6">
         <EmptyState
           title="No pipeline traces"
-          description="Telegram AI reply traces will appear here after new inbound messages are processed."
+          description="AI reply traces will appear here after new inbound messages are processed."
         />
       </div>
     );
@@ -360,7 +364,7 @@ export function TracesView({ organizationId, runs }: TracesViewProps) {
       <aside className="min-h-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--app-bg)] p-4 max-[1100px]:max-h-[320px] max-[1100px]:border-b max-[1100px]:border-r-0">
         <div className="mb-4">
           <h2 className="text-[14px] font-semibold text-[var(--text)]">Pipeline Traces</h2>
-          <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">Recent production Telegram reply runs</p>
+          <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">Recent production messaging reply runs</p>
         </div>
         <div className="space-y-2">
           {traceRuns.map((run) => (

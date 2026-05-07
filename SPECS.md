@@ -296,5 +296,5 @@ Demo or placeholder-oriented areas:
 - Team roles, permissions, and staff analytics are mocked.
 - Integration cards and automation rules are mocked, except for Telegram webhook registration health.
 - Only Telegram text messages are processed by the webhook.
-- Telegram AI replies depend on Supabase Cron calling the secured reply worker once per minute.
+- Messaging AI replies for Telegram and WhatsApp depend on Supabase Cron calling the secured reply worker once per minute.
 - App base URL configuration is currently centralized in app configuration and must point to a public URL for Telegram webhook registration to work.

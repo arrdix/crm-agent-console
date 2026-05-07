@@ -1,7 +1,20 @@
 "use client";
 
-import { Bot, Database, Eye, FileText, Languages, Play, Save, SlidersHorizontal } from "lucide-react";
-import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Bot,
+  CheckCircle2,
+  CircleAlert,
+  Database,
+  FileSearch,
+  Languages,
+  MessageSquareText,
+  Play,
+  Radio,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
+import { useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   previewAgentReply,
@@ -10,7 +23,6 @@ import {
   type SaveAgentSettingsState,
 } from "@/app/(dashboard)/agent/actions";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -20,13 +32,11 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel as FieldLabelRoot } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import { SectionHeader } from "@/components/ui/section-header";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { organizations } from "@/db/schema";
 import { defaultAgentInboundMessage } from "@/lib/agent-defaults";
-import type { OfferingData } from "@/lib/pdf/offering";
+import { cn } from "@/lib/utils";
 
 const initialSaveState: SaveAgentSettingsState = {
   status: "idle",
@@ -43,67 +53,11 @@ type AgentViewProps = {
   organization: typeof organizations.$inferSelect;
 };
 
-type PdfTemplate = {
-  id: string;
-  title: string;
-  description: string;
-  mockData: OfferingData;
-};
-
-const pdfTemplates: PdfTemplate[] = [
-  {
-    id: "product-offering-letter",
-    title: "Product Offering Letter",
-    description: "Generated sales offer letter with product pricing and terms.",
-    mockData: {
-      customer: {
-        name: "Bapak Andi Saputra",
-        company: "PT Nusantara Retail Sejahtera",
-      },
-      meta: {
-        offerId: "OFF-PREVIEW-001",
-        date: "2026-05-02",
-        validUntil: "2026-05-16",
-      },
-      items: [
-        {
-          id: "MG300-ACCESS",
-          name: "Paket Akses Pintu Solution MG300",
-          description: "Paket akses pintu untuk kebutuhan kontrol masuk harian dengan setup yang sederhana.",
-          specs: [
-            "Standalone tanpa komputer",
-            "Mendukung kartu dan PIN",
-          ],
-          quantity: 2,
-          unitPrice: 1850000,
-          imageUrl: "",
-        },
-        {
-          id: "INSTALL-DOOR",
-          name: "Instalasi Akses Pintu + Pelatihan Penggunaan",
-          description: "Paket instalasi on-site yang mencakup pemasangan perangkat dan sesi pelatihan singkat.",
-          specs: [
-            "Termasuk transport dan akomodasi",
-            "Pelatihan penggunaan untuk operator",
-          ],
-          quantity: 1,
-          unitPrice: 675000,
-          imageUrl: "",
-        },
-      ],
-      totalAmount: 4375000,
-      notes:
-        "Harga berlaku sampai 16 Mei 2026\nTidak termasuk pekerjaan sipil\nGaransi 1 Tahun untuk perangkat utama\nHarga belum termasuk PPN",
-      agentName: "Zenith Technology",
-    },
-  },
-];
-
 function FieldLabel({ label, detail }: { label: string; detail: string }) {
   return (
-    <FieldLabelRoot className="mb-2">
-      <Label>{label}</Label>
-      <FieldDescription>{detail}</FieldDescription>
+    <FieldLabelRoot className="mb-2 flex-col items-start gap-1 sm:flex-row sm:items-end">
+      <Label className="text-[12px] font-semibold text-[var(--text)]">{label}</Label>
+      <FieldDescription className="text-left sm:text-right">{detail}</FieldDescription>
     </FieldLabelRoot>
   );
 }
@@ -114,13 +68,83 @@ function MessageLine({ state }: { state: SaveAgentSettingsState | PreviewAgentRe
   }
 
   return (
-    <p
-      className={
-        state.status === "error" ? "text-[12px] text-[var(--error)]" : "text-[12px] text-[var(--success)]"
-      }
-    >
+    <p className={cn("text-[12px]", state.status === "error" ? "text-[var(--error)]" : "text-[var(--success)]")}>
       {state.message}
     </p>
+  );
+}
+
+function Panel({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_50px_rgba(0,0,0,0.16)]",
+        className,
+      )}
+    >
+      {children}
+    </section>
+  );
+}
+
+function StatusPill({
+  icon,
+  label,
+  value,
+  tone = "muted",
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  tone?: "accent" | "success" | "muted";
+}) {
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+      <div className="flex items-center gap-2 text-[var(--text-muted)]">
+        {icon}
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">{label}</span>
+      </div>
+      <p
+        className={cn(
+          "mt-2 text-sm font-semibold text-[var(--text)]",
+          tone === "accent" && "text-[var(--accent)]",
+          tone === "success" && "text-[var(--success)]",
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function CountTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="border-t border-[var(--border)] py-3 first:border-t-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[12px] font-medium text-[var(--text-muted)]">{label}</p>
+        <p className="font-mono text-sm font-semibold tabular-nums text-[var(--text)]">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function RuleStep({ index, title, description }: { index: string; title: string; description: string }) {
+  return (
+    <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-3 border-t border-[var(--border)] py-4 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="flex size-8 items-center justify-center rounded-md bg-[var(--surface-raised)] font-mono text-[11px] font-semibold text-[var(--accent)]">
+        {index}
+      </div>
+      <div>
+        <p className="text-xs font-semibold text-[var(--text)]">{title}</p>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">{description}</p>
+      </div>
+    </div>
   );
 }
 
@@ -163,11 +187,6 @@ export function AgentView({ organization }: AgentViewProps) {
   const [testMessage, setTestMessage] = useState(defaultAgentInboundMessage);
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
   const [saveIntent, setSaveIntent] = useState<"settings" | "preview" | null>(null);
-  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] = useState<PdfTemplate | null>(null);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
-  const [pdfPreviewStatus, setPdfPreviewStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [pdfPreviewError, setPdfPreviewError] = useState("");
 
   async function saveAgentSettingsAndMaybePreview(
     previousState: SaveAgentSettingsState,
@@ -190,14 +209,7 @@ export function AgentView({ organization }: AgentViewProps) {
   const [previewState, previewAction, isPreviewing] = useActionState(previewAgentReply, initialPreviewState);
   const [showSaveLoading, startSaveLoading] = useMinimumLoading(isSaving);
   const [showPreviewLoading, startPreviewLoading] = useMinimumLoading(isPreviewing);
-
-  useEffect(() => {
-    return () => {
-      if (pdfPreviewUrl) {
-        URL.revokeObjectURL(pdfPreviewUrl);
-      }
-    };
-  }, [pdfPreviewUrl]);
+  const statusLabel = organization.isAgentOnline ? "Online" : "Offline";
 
   function handleSaveSubmit(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -207,114 +219,142 @@ export function AgentView({ organization }: AgentViewProps) {
     startSaveLoading();
   }
 
-  async function openPdfPreview(template: PdfTemplate) {
-    setSelectedTemplate(template);
-    setPdfPreviewOpen(true);
-    setPdfPreviewStatus("loading");
-    setPdfPreviewError("");
-
-    if (pdfPreviewUrl) {
-      URL.revokeObjectURL(pdfPreviewUrl);
-      setPdfPreviewUrl("");
-    }
-
-    try {
-      const response = await fetch("/api/offering-pdf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(template.mockData),
-      });
-
-      if (!response.ok) {
-        throw new Error("PDF preview could not be generated.");
-      }
-
-      const pdfBlob = await response.blob();
-      const nextPreviewUrl = URL.createObjectURL(pdfBlob);
-
-      setPdfPreviewUrl(nextPreviewUrl);
-      setPdfPreviewStatus("success");
-    } catch (error) {
-      setPdfPreviewStatus("error");
-      setPdfPreviewError(error instanceof Error ? error.message : "PDF preview could not be generated.");
-    }
-  }
-
   return (
     <>
-      <div className="h-full overflow-auto px-7 py-6">
-        <div className="mb-5">
-          <h2 className="text-[14px] font-semibold text-[var(--text)]">Agent</h2>
-          <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">AI personality · Reply preview</p>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]">
-          <Card className="p-5">
-            <SectionHeader
-              title="Agent Personality"
-              subtitle="Organization-level behavior for Telegram replies"
-              action={<SlidersHorizontal className="size-4 text-[var(--accent)]" />}
-            />
-
-            <form action={saveAction} className="space-y-5" onSubmit={handleSaveSubmit}>
-              <input type="hidden" name="organizationId" value={organization.id} />
-
-              <Field>
-                <FieldLabel label="Brand Voice" detail="How the agent should sound" />
-                <Textarea
-                  name="brandVoice"
-                  value={brandVoice}
-                  onChange={(event) => setBrandVoice(event.target.value)}
-                  rows={4}
-                  className="text-xs"
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel label="Reply Instructions" detail="Formatting and response style" />
-                <Textarea
-                  name="replyInstructions"
-                  value={replyInstructions}
-                  onChange={(event) => setReplyInstructions(event.target.value)}
-                  rows={5}
-                  className="text-xs"
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel label="Conversation Rules" detail="When to answer, ask, or qualify" />
-                <Textarea
-                  name="conversationRules"
-                  value={conversationRules}
-                  onChange={(event) => setConversationRules(event.target.value)}
-                  rows={6}
-                  className="text-xs"
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel label="Default Language" detail="Fixed language for every reply" />
-                <div className="relative">
-                  <Languages className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <Select
-                    name="defaultLanguage"
-                    value={defaultLanguage}
-                    onValueChange={setDefaultLanguage}
-                  >
-                    <SelectTrigger className="h-auto py-2 pl-9 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Indonesian">Indonesian</SelectItem>
-                      <SelectItem value="English">English</SelectItem>
-                    </SelectContent>
-                  </Select>
+      <div className="h-full overflow-auto px-4 py-5 sm:px-6 lg:px-7">
+        <div className="mx-auto grid max-w-7xl gap-5">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <Panel className="overflow-hidden">
+              <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_16rem] lg:p-7">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-8 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)]">
+                      <Bot className="size-4 text-[var(--accent)]" />
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                      Agent Studio
+                    </span>
+                  </div>
+                  <h1 className="mt-5 max-w-3xl text-3xl font-semibold leading-[0.98] tracking-[-0.04em] text-[var(--text)] sm:text-4xl">
+                    Shape how {organization.name} speaks.
+                  </h1>
+                  <p className="mt-4 max-w-2xl text-[13px] leading-6 text-[var(--text-muted)]">
+                    Tune the reply policy that powers messaging automation. Save changes before previewing so the
+                    rehearsal uses the same settings that production replies will read.
+                  </p>
                 </div>
-              </Field>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+                <div className="grid content-start gap-3">
+                  <StatusPill
+                    icon={<Radio className="size-3.5" />}
+                    label="Runtime"
+                    value={statusLabel}
+                    tone={organization.isAgentOnline ? "success" : "muted"}
+                  />
+                  <StatusPill
+                    icon={<Languages className="size-3.5" />}
+                    label="Language"
+                    value={defaultLanguage}
+                    tone="accent"
+                  />
+                </div>
+              </div>
+            </Panel>
+
+            <Panel className="p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">Prompt Weight</p>
+                  <p className="mt-1 text-[12px] text-[var(--text-muted)]">Live character count by policy block.</p>
+                </div>
+                <Sparkles className="size-4 text-[var(--accent)]" />
+              </div>
+              <div className="mt-5">
+                <CountTile label="Brand voice" value={brandVoice.length} />
+                <CountTile label="Reply instructions" value={replyInstructions.length} />
+                <CountTile label="Conversation rules" value={conversationRules.length} />
+              </div>
+            </Panel>
+          </div>
+
+          <form action={saveAction} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]" onSubmit={handleSaveSubmit}>
+            <input type="hidden" name="organizationId" value={organization.id} />
+
+            <Panel className="overflow-hidden">
+              <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4 sm:px-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <SlidersHorizontal className="size-4 text-[var(--accent)]" />
+                      <h2 className="text-sm font-semibold text-[var(--text)]">Behavior Console</h2>
+                    </div>
+                    <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">
+                      The three policy blocks are sent into every generated reply.
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                      Language
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-[var(--text)]">{defaultLanguage}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-5 p-5 sm:p-6">
+                <Field>
+                  <FieldLabel label="Brand Voice" detail="Tone, diction, and sales posture" />
+                  <Textarea
+                    name="brandVoice"
+                    value={brandVoice}
+                    onChange={(event) => setBrandVoice(event.target.value)}
+                    rows={5}
+                    className="min-h-36 text-[13px] leading-6"
+                  />
+                </Field>
+
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <Field>
+                    <FieldLabel label="Reply Instructions" detail="Formatting and response style" />
+                    <Textarea
+                      name="replyInstructions"
+                      value={replyInstructions}
+                      onChange={(event) => setReplyInstructions(event.target.value)}
+                      rows={8}
+                      className="min-h-56 text-[13px] leading-6"
+                    />
+                  </Field>
+
+                  <Field>
+                    <FieldLabel label="Conversation Rules" detail="When to answer, ask, or qualify" />
+                    <Textarea
+                      name="conversationRules"
+                      value={conversationRules}
+                      onChange={(event) => setConversationRules(event.target.value)}
+                      rows={8}
+                      className="min-h-56 text-[13px] leading-6"
+                    />
+                  </Field>
+                </div>
+
+                <Field>
+                  <FieldLabel label="Default Language" detail="Fixed language for every reply" />
+                  <div className="relative max-w-sm">
+                    <Languages className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                    <Select name="defaultLanguage" value={defaultLanguage} onValueChange={setDefaultLanguage}>
+                      <SelectTrigger className="h-10 py-2 pl-9 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Indonesian">Indonesian</SelectItem>
+                        <SelectItem value="English">English</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </Field>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4 sm:px-6">
                 <MessageLine state={saveState} />
                 <div className="ml-auto flex items-center gap-2">
                   <Button
@@ -324,6 +364,7 @@ export function AgentView({ organization }: AgentViewProps) {
                     loading={showSaveLoading && saveIntent === "settings"}
                     icon={<Save className="size-3.5" />}
                     variant="outline"
+                    className="active:translate-y-px"
                   >
                     Save Settings
                   </Button>
@@ -333,72 +374,76 @@ export function AgentView({ organization }: AgentViewProps) {
                     value="preview"
                     loading={showSaveLoading && saveIntent === "preview"}
                     icon={<Play className="size-3.5" />}
+                    className="active:translate-y-px"
                   >
                     Save & Preview
                   </Button>
                 </div>
               </div>
-            </form>
-          </Card>
+            </Panel>
 
-          <Card className="p-5">
-            <SectionHeader
-              title="Agent Document Templates"
-              subtitle="Available customer documents"
-              action={<FileText className="size-4 text-[var(--accent)]" />}
-            />
-
-            <div className="space-y-3">
-              {pdfTemplates.map((template) => (
-                <div
-                  key={template.id}
-                  className="rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-xs font-semibold text-[var(--text)]">{template.title}</h3>
-                      <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">{template.description}</p>
-                    </div>
-                    <span className="flex h-6 min-w-9 shrink-0 items-center justify-center rounded bg-[var(--error-soft)] text-[10px] font-extrabold text-[var(--error)]">
-                      PDF
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-end gap-3 border-t border-[var(--border)] pt-3">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      icon={<Eye className="size-3.5" />}
-                      onClick={() => void openPdfPreview(template)}
-                    >
-                      Preview
-                    </Button>
+            <div className="grid gap-5 content-start">
+              <Panel className="p-5">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)]">
+                    <MessageSquareText className="size-4 text-[var(--accent)]" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--text)]">Reply Rehearsal</h2>
+                    <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">
+                      Preview runs after saving, then shows the exact reply and vault snippets used by retrieval.
+                    </p>
                   </div>
                 </div>
-              ))}
+                <div className="mt-5 rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] p-4">
+                  <p className="text-[12px] font-semibold text-[var(--text)]">Current sample</p>
+                  <p className="mt-2 max-h-24 overflow-hidden text-[12px] leading-5 text-[var(--text-muted)]">
+                    {testMessage}
+                  </p>
+                </div>
+              </Panel>
+
+              <Panel className="p-5">
+                <div className="mb-1 flex items-center gap-2">
+                  <FileSearch className="size-4 text-[var(--accent)]" />
+                  <h2 className="text-sm font-semibold text-[var(--text)]">Generation Order</h2>
+                </div>
+                <div className="mt-4">
+                  <RuleStep index="01" title="Read the inbound message" description="The preview keeps CRM writes off while testing a realistic customer prompt." />
+                  <RuleStep index="02" title="Retrieve vault context" description="Relevant knowledge chunks are shown with their similarity score after generation." />
+                  <RuleStep index="03" title="Apply policy blocks" description="Voice, instructions, rules, and language are compiled into the reply prompt." />
+                </div>
+              </Panel>
             </div>
-          </Card>
+          </form>
         </div>
       </div>
 
       <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
-        <DialogContent className="max-w-[820px] p-0">
+        <DialogContent className="max-w-[900px] overflow-hidden p-0">
           <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4">
             <DialogHeader className="pr-8">
-              <DialogTitle>Save & Preview</DialogTitle>
-              <DialogDescription>Test the saved AI personality against a sample inbound Telegram message.</DialogDescription>
+              <DialogTitle className="flex items-center gap-2">
+                <span className="flex size-7 items-center justify-center rounded-md bg-[var(--accent-soft)]">
+                  <Play className="size-3.5 text-[var(--accent)]" />
+                </span>
+                Save & Preview
+              </DialogTitle>
+              <DialogDescription>
+                Test the saved AI personality against a sample inbound customer message.
+              </DialogDescription>
             </DialogHeader>
           </div>
 
           <div className="max-h-[calc(min(88vh,760px)-82px)] overflow-y-auto p-5">
-            <form action={previewAction} className="space-y-4" onSubmit={startPreviewLoading}>
+            <form action={previewAction} className="space-y-4" onSubmit={() => startPreviewLoading()}>
               <input type="hidden" name="organizationId" value={organization.id} />
               <input type="hidden" name="brandVoice" value={brandVoice} />
               <input type="hidden" name="replyInstructions" value={replyInstructions} />
               <input type="hidden" name="conversationRules" value={conversationRules} />
               <input type="hidden" name="defaultLanguage" value={defaultLanguage} />
 
-              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -415,12 +460,17 @@ export function AgentView({ organization }: AgentViewProps) {
                   value={testMessage}
                   onChange={(event) => setTestMessage(event.target.value)}
                   rows={2}
-                  className="min-h-[72px] resize-y text-xs"
+                  className="min-h-24 resize-y text-[13px] leading-6"
                 />
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <MessageLine state={previewState} />
-                  <Button type="submit" loading={showPreviewLoading} icon={<Play className="size-3.5" />} className="ml-auto">
+                  <Button
+                    type="submit"
+                    loading={showPreviewLoading}
+                    icon={<Play className="size-3.5" />}
+                    className="ml-auto active:translate-y-px"
+                  >
                     Preview
                   </Button>
                 </div>
@@ -443,13 +493,13 @@ export function AgentView({ organization }: AgentViewProps) {
                   {previewState.warning}
                 </p>
               ) : null}
-              <div className="min-h-[72px] rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-xs leading-5 text-[var(--text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
+              <div className="min-h-28 rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-[13px] leading-6 text-[var(--text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                 {previewState.replyText ? (
                   <p className="whitespace-pre-wrap">{previewState.replyText}</p>
                 ) : (
                   <div className="flex min-h-10 items-center justify-center text-center">
                     <p className="max-w-[280px] text-[12px] leading-5 text-[var(--text-muted)]">
-                      Run a preview to see the generated Telegram reply.
+                      Run a preview to see the generated messaging reply.
                     </p>
                   </div>
                 )}
@@ -475,7 +525,14 @@ export function AgentView({ organization }: AgentViewProps) {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[12px] text-[var(--text-muted)]">No knowledge chunks retrieved yet.</p>
+                  <div className="flex items-center gap-2 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2">
+                    {previewState.status === "error" ? (
+                      <CircleAlert className="size-3.5 text-[var(--error)]" />
+                    ) : (
+                      <CheckCircle2 className="size-3.5 text-[var(--text-muted)]" />
+                    )}
+                    <p className="text-[12px] text-[var(--text-muted)]">No knowledge chunks retrieved yet.</p>
+                  </div>
                 )}
               </div>
             </div>
@@ -483,42 +540,6 @@ export function AgentView({ organization }: AgentViewProps) {
         </DialogContent>
       </Dialog>
 
-      <Sheet open={pdfPreviewOpen} onOpenChange={setPdfPreviewOpen}>
-        <SheetContent className="w-[min(92vw,780px)] gap-0 p-0 sm:max-w-[780px]">
-          <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4">
-            <SheetHeader className="pr-8">
-              <SheetTitle>{selectedTemplate?.title ?? "PDF Preview"}</SheetTitle>
-              <SheetDescription>Preview generated with mock customer and product data.</SheetDescription>
-            </SheetHeader>
-          </div>
-
-          <div className="min-h-0 flex-1 bg-[var(--surface)] p-4">
-            {pdfPreviewStatus === "loading" ? (
-              <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] text-center">
-                <p className="text-[12px] text-[var(--text-muted)]">Generating PDF preview...</p>
-              </div>
-            ) : null}
-
-            {pdfPreviewStatus === "error" ? (
-              <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-6 text-center">
-                <div>
-                  <FileText className="mx-auto mb-3 size-6 text-[var(--error)]" />
-                  <p className="text-xs font-semibold text-[var(--text)]">Unable to generate preview</p>
-                  <p className="mt-1 text-[12px] text-[var(--text-muted)]">{pdfPreviewError}</p>
-                </div>
-              </div>
-            ) : null}
-
-            {pdfPreviewStatus === "success" && pdfPreviewUrl ? (
-              <iframe
-                title={`${selectedTemplate?.title ?? "PDF"} preview`}
-                src={pdfPreviewUrl}
-                className="h-full min-h-[calc(100vh-104px)] w-full rounded-md border border-[var(--border)] bg-white"
-              />
-            ) : null}
-          </div>
-        </SheetContent>
-      </Sheet>
     </>
   );
 }

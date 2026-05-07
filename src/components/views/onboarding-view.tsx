@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Bot, Check, Languages, LoaderCircle, Shield, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Check, Languages, LoaderCircle, Sparkles } from "lucide-react";
 import { createCompany, type CreateCompanyState } from "@/app/onboarding/actions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,9 +28,7 @@ type FieldName =
   | "defaultLanguage"
   | "brandVoice"
   | "replyInstructions"
-  | "conversationRules"
-  | "telegramBotToken"
-  | "telegramWebhookSecret";
+  | "conversationRules";
 
 type Step = {
   title: string;
@@ -63,12 +61,6 @@ const steps: Step[] = [
     fields: ["replyInstructions", "conversationRules"],
     icon: Languages,
   },
-  {
-    title: "Agent credentials",
-    caption: "Telegram bot credentials.",
-    fields: ["telegramBotToken", "telegramWebhookSecret"],
-    icon: Shield,
-  },
 ];
 
 const defaults: Record<FieldName, string> = {
@@ -77,8 +69,6 @@ const defaults: Record<FieldName, string> = {
   brandVoice: defaultAgentBrandVoice,
   replyInstructions: defaultAgentReplyInstructions,
   conversationRules: defaultAgentConversationRules,
-  telegramBotToken: "",
-  telegramWebhookSecret: "",
 };
 
 export function OnboardingView({ userName }: OnboardingViewProps) {
@@ -234,32 +224,6 @@ export function OnboardingView({ userName }: OnboardingViewProps) {
                 onChange={(event) => updateValue("conversationRules", event.target.value)}
                 className="min-h-28"
               />
-            </Field>
-          ) : null}
-
-          {step.fields.includes("telegramBotToken") ? (
-            <Field>
-              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Telegram bot token</Label>
-              <Input
-                value={values.telegramBotToken}
-                onChange={(event) => updateValue("telegramBotToken", event.target.value)}
-                type="password"
-              />
-            </Field>
-          ) : null}
-
-          {step.fields.includes("telegramWebhookSecret") ? (
-            <Field>
-              <Label className="text-[12px] font-medium text-[var(--text-muted)]">Telegram webhook secret</Label>
-              <Input
-                value={values.telegramWebhookSecret}
-                onChange={(event) => updateValue("telegramWebhookSecret", event.target.value)}
-                type="password"
-              />
-              <p className="text-[12px] leading-5 text-[var(--text-muted)]">
-                Use a random private string for Telegram to send with webhook requests. It should be hard to guess and
-                different from your bot token.
-              </p>
             </Field>
           ) : null}
         </div>

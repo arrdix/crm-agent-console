@@ -44,7 +44,7 @@ export function buildPromotionalDataFromDraft(
     totalAmount: offeringData.totalAmount,
     notes: offeringData.notes,
     ...(offeringData.agentName ? { agentName: offeringData.agentName } : {}),
-    leadSource: draft.leadSource?.trim() || "Telegram conversation",
+    leadSource: draft.leadSource?.trim() || "Messaging conversation",
   };
 }
 

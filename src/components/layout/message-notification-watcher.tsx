@@ -26,7 +26,7 @@ type NotificationResponse =
       }
 
 function titleForNotification(notification: MessageNotification) {
-    return notification.leadName?.trim() || 'New Telegram lead'
+    return notification.leadName?.trim() || 'New messaging lead'
 }
 
 function parseNotification(value: unknown): MessageNotification | null {

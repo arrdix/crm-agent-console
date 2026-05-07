@@ -25,7 +25,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
-import { KnowledgePromptArtwork } from '@/components/ui/knowledge-prompt-artwork'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PulseDot } from '@/components/ui/pulse-dot'
 import { ToastProvider } from '@/components/ui/toast-provider'
@@ -37,6 +36,7 @@ import { dashboardNavItems } from './nav-items'
 type DashboardShellProps = {
     action: (formData: FormData) => void
     children: ReactNode
+    canTurnAgentOnline: boolean
     switchOrganizationAction: (formData: FormData) => void
     toggleAgentOnlineAction: (formData: FormData) => void
     user: {
@@ -53,7 +53,6 @@ type DashboardShellProps = {
         id: string
         name: string
     }>
-    hasKnowledgeSources: boolean
 }
 
 type PendingNavigation = {
@@ -105,24 +104,39 @@ function NavPendingIndicator() {
     )
 }
 
-function AgentOnlineToggleButton({ agentOnline }: { agentOnline: boolean }) {
+function AgentOnlineToggleButton({
+    agentOnline,
+    canTurnAgentOnline,
+    onRequestOnline,
+}: {
+    agentOnline: boolean
+    canTurnAgentOnline: boolean
+    onRequestOnline: () => void
+}) {
     const { pending } = useFormStatus()
     const label = agentOnline ? 'AI Agent Online' : 'AI Agent Offline'
     const pendingLabel = 'Switching Status'
+    const blocked = !agentOnline && !canTurnAgentOnline
+    const disabled = pending || blocked
+    const shouldOpenOnlineDialog = !agentOnline && canTurnAgentOnline
+    const tooltipLabel = 'Finish onboarding to turn the agent on.'
+    const title = pending ? pendingLabel : label
+    const toneClass = agentOnline
+        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+        : 'border-transparent bg-[var(--error-soft)] text-[var(--error)]'
 
-    return (
+    const button = (
         <button
-            type="submit"
-            disabled={pending}
+            type={shouldOpenOnlineDialog ? 'button' : 'submit'}
+            disabled={disabled}
             aria-busy={pending || undefined}
+            onClick={shouldOpenOnlineDialog ? onRequestOnline : undefined}
             className={cn(
                 'flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[12px] font-medium transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:opacity-70 2xl:px-2.5',
-                agentOnline
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-transparent bg-[var(--error-soft)] text-[var(--error)]',
+                toneClass,
             )}
-            aria-label={pending ? pendingLabel : label}
-            title={pending ? pendingLabel : label}
+            aria-label={title}
+            title={title}
         >
             {pending ? (
                 <LoaderCircle className="size-3 shrink-0 animate-spin" aria-hidden="true" />
@@ -131,6 +145,54 @@ function AgentOnlineToggleButton({ agentOnline }: { agentOnline: boolean }) {
             )}
             <span className="hidden xl:inline">{pending ? pendingLabel : label}</span>
         </button>
+    )
+
+    if (!blocked) {
+        return button
+    }
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span className="inline-flex">{button}</span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{tooltipLabel}</TooltipContent>
+        </Tooltip>
+    )
+}
+
+function AgentOnlineDialogActions({
+    disabled,
+    onCancel,
+}: {
+    disabled: boolean
+    onCancel: () => void
+}) {
+    const { pending } = useFormStatus()
+
+    return (
+        <>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                className="h-9"
+                onClick={onCancel}
+            >
+                Cancel
+            </Button>
+            <Button
+                type="submit"
+                size="sm"
+                disabled={disabled || pending}
+                loading={pending}
+                className="h-9"
+                autoFocus
+            >
+                {pending ? 'Turning on' : 'Turn agent online'}
+            </Button>
+        </>
     )
 }
 
@@ -399,7 +461,7 @@ function GlobalSearchButton() {
 export function DashboardShell({
     action,
     children,
-    hasKnowledgeSources,
+    canTurnAgentOnline,
     organization,
     organizationOptions,
     switchOrganizationAction,
@@ -410,10 +472,7 @@ export function DashboardShell({
     const [sidebarExpanded, setSidebarExpanded] = useState(false)
     const [sidebarHoverLocked, setSidebarHoverLocked] = useState(false)
     const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null)
-    const [knowledgePromptOrganizationId, setKnowledgePromptOrganizationId] = useState<
-        string | null
-    >(null)
-    const dismissedKnowledgePromptOrganizationsRef = useRef(new Set<string>())
+    const [agentOnlineDialogOpen, setAgentOnlineDialogOpen] = useState(false)
     const agentOnline = organization.isAgentOnline
     const pendingHref = pendingNavigation?.fromPathname === pathname ? pendingNavigation.href : null
     const activeHref = pendingHref ?? pathname
@@ -422,9 +481,6 @@ export function DashboardShell({
     const initials = initialsForUser(user.name, user.email)
     const displayName = user.name || user.email || 'User'
     const canSwitchOrganizations = user.role === 'superadmin' && organizationOptions.length > 0
-    const canShowKnowledgePrompt = !hasKnowledgeSources && !pathname.startsWith('/vault')
-    const knowledgePromptOpen =
-        canShowKnowledgePrompt && knowledgePromptOrganizationId === organization.id
 
     useEffect(() => {
         if (!pendingNavigation) {
@@ -441,22 +497,30 @@ export function DashboardShell({
     }, [pendingNavigation])
 
     useEffect(() => {
-        if (
-            !canShowKnowledgePrompt ||
-            knowledgePromptOrganizationId === organization.id ||
-            dismissedKnowledgePromptOrganizationsRef.current.has(organization.id)
-        ) {
-            return
+        function openAgentOnlineDialogFromHash() {
+            if (window.location.hash === '#agent-online-toggle' && !agentOnline) {
+                setAgentOnlineDialogOpen(true)
+            }
         }
 
-        const timeoutId = window.setTimeout(() => {
-            setKnowledgePromptOrganizationId(organization.id)
-        }, 3000)
+        function openAgentOnlineDialogFromLink(event: MouseEvent) {
+            const target = event.target instanceof Element ? event.target : null
+            const link = target?.closest('a[href$="#agent-online-toggle"]')
+
+            if (link && !agentOnline) {
+                setAgentOnlineDialogOpen(true)
+            }
+        }
+
+        openAgentOnlineDialogFromHash()
+        window.addEventListener('hashchange', openAgentOnlineDialogFromHash)
+        document.addEventListener('click', openAgentOnlineDialogFromLink)
 
         return () => {
-            window.clearTimeout(timeoutId)
+            window.removeEventListener('hashchange', openAgentOnlineDialogFromHash)
+            document.removeEventListener('click', openAgentOnlineDialogFromLink)
         }
-    }, [canShowKnowledgePrompt, knowledgePromptOrganizationId, organization.id])
+    }, [agentOnline])
 
     return (
         <ThemeProvider>
@@ -464,56 +528,41 @@ export function DashboardShell({
                 <ToastProvider>
                     <MessageNotificationWatcher organizationId={organization.id} />
                     <Dialog
-                        open={knowledgePromptOpen}
-                        onOpenChange={(open) => {
-                            if (open) {
-                                setKnowledgePromptOrganizationId(organization.id)
-                                return
-                            }
-
-                            dismissedKnowledgePromptOrganizationsRef.current.add(organization.id)
-                            setKnowledgePromptOrganizationId(null)
-                        }}
+                        open={!agentOnline && agentOnlineDialogOpen}
+                        onOpenChange={setAgentOnlineDialogOpen}
                     >
-                        <DialogContent className="max-w-[460px] p-5 sm:p-6">
-                            <KnowledgePromptArtwork variant="empty" />
-                            <DialogHeader className="text-center">
-                                <DialogTitle className="text-base">
-                                    No knowledge yet
-                                </DialogTitle>
-                                <DialogDescription className="mx-auto max-w-sm">
-                                    Add knowledge sources so the agent can answer with the right
-                                    company context and work well.
+                        <DialogContent className="max-w-sm">
+                            <DialogHeader>
+                                <DialogTitle>Turn agent online</DialogTitle>
+                                <DialogDescription>
+                                    The agent will start handling incoming conversations.
                                 </DialogDescription>
                             </DialogHeader>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <Button
-                                    variant="outline"
-                                    onClick={() => {
-                                        actionLog()
-                                        dismissedKnowledgePromptOrganizationsRef.current.add(
-                                            organization.id,
-                                        )
-                                        setKnowledgePromptOrganizationId(null)
-                                    }}
-                                >
-                                    Later
-                                </Button>
-                                <Button asChild>
-                                    <Link
-                                        href="/vault"
-                                        onClick={() => {
-                                            actionLog()
-                                            dismissedKnowledgePromptOrganizationsRef.current.add(
-                                                organization.id,
-                                            )
-                                            setKnowledgePromptOrganizationId(null)
-                                        }}
-                                    >
-                                        Add knowledge
-                                    </Link>
-                                </Button>
+                            <div className="mt-5 rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+                                <div className="flex items-center gap-2">
+                                    <PulseDot colorClass="bg-[var(--error)]" />
+                                    <span className="text-xs font-semibold text-[var(--text)]">
+                                        AI Agent Offline
+                                    </span>
+                                </div>
+                                <p className="mt-2 text-[12px] leading-5 text-[var(--text-muted)]">
+                                    Confirm when the setup is ready and the agent can reply live.
+                                </p>
                             </div>
+                            <form
+                                action={toggleAgentOnlineAction}
+                                onSubmit={() => {
+                                    actionLog()
+                                }}
+                                className="mt-5 flex justify-end gap-2"
+                            >
+                                <AgentOnlineDialogActions
+                                    disabled={!canTurnAgentOnline}
+                                    onCancel={() => {
+                                        setAgentOnlineDialogOpen(false)
+                                    }}
+                                />
+                            </form>
                         </DialogContent>
                     </Dialog>
                     <div className="relative flex h-screen overflow-hidden bg-[var(--app-bg)] text-[var(--text)]">
@@ -694,13 +743,20 @@ export function DashboardShell({
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
                                     <form
+                                        id="agent-online-toggle"
                                         action={toggleAgentOnlineAction}
                                         onSubmit={() => {
                                             actionLog()
                                         }}
                                         className="relative"
                                     >
-                                        <AgentOnlineToggleButton agentOnline={agentOnline} />
+                                        <AgentOnlineToggleButton
+                                            agentOnline={agentOnline}
+                                            canTurnAgentOnline={canTurnAgentOnline}
+                                            onRequestOnline={() => {
+                                                setAgentOnlineDialogOpen(true)
+                                            }}
+                                        />
                                     </form>
                                     {canSwitchOrganizations ? (
                                         <CompanySwitcher

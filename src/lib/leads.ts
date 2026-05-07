@@ -46,6 +46,10 @@ type MessageEvidenceRow = {
   metadata: Record<string, unknown>;
 };
 
+function platformLabel(platform: LeadRow["platform"]) {
+  return platform === "whatsapp" ? "WhatsApp" : "Telegram";
+}
+
 function formatLeadDate(date: Date) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -149,8 +153,8 @@ export async function listLeadsForOrganization(organizationId: string): Promise<
     metrics: buildMetrics(leadRows),
     leads: leadRows.map((lead) => ({
       id: lead.id,
-      name: lead.name?.trim() || `Telegram user ${lead.telegramUserId}`,
-      phone: lead.phone?.trim() || lead.telegramUserId,
+      name: lead.name?.trim() || lead.displayName?.trim() || `${platformLabel(lead.platform)} contact ${lead.externalContactId ?? lead.telegramUserId}`,
+      phone: lead.phone?.trim() || lead.externalContactId || lead.telegramUserId,
       date: formatLeadDate(lead.updatedAt),
       stage: qualificationStatusLabel(lead.qualificationStatus),
       qualificationStatus: lead.qualificationStatus,
@@ -160,7 +164,8 @@ export async function listLeadsForOrganization(organizationId: string): Promise<
       customFields: [
         { label: "Intent score", value: `${lead.intentScore}/100` },
         { label: "Qualification", value: qualificationStatusLabel(lead.qualificationStatus) },
-        { label: "Telegram ID", value: lead.telegramUserId },
+        { label: "Platform", value: platformLabel(lead.platform) },
+        { label: "Contact ID", value: lead.externalContactId ?? lead.telegramUserId },
         { label: "First seen", value: formatDateTime(lead.createdAt) },
         { label: "Last updated", value: formatDateTime(lead.updatedAt) },
       ],

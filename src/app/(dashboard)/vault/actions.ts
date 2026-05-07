@@ -1,10 +1,7 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireDb } from "@/db/require-db";
-import { organizations } from "@/db/schema";
 import { requireCurrentOrganization } from "@/lib/current-company";
 import { indexKnowledgeFileForOrganization } from "@/lib/knowledge-file-upload";
 import {
@@ -15,11 +12,6 @@ import {
 } from "@/lib/knowledge-vault";
 
 export type UploadKnowledgeState = {
-  status: "idle" | "success" | "error";
-  message: string;
-};
-
-export type TurnAgentOnlineState = {
   status: "idle" | "success" | "error";
   message: string;
 };
@@ -110,39 +102,6 @@ export async function deleteKnowledgeSource(input: unknown): Promise<DeleteKnowl
     return {
       status: "error",
       message: error instanceof Error ? error.message : "Knowledge source could not be deleted.",
-    };
-  }
-}
-
-export async function turnAgentOnline(): Promise<TurnAgentOnlineState> {
-  try {
-    const { organization } = await requireCurrentOrganization();
-
-    if (organization.isAgentOnline) {
-      return { status: "success", message: "AI Agent is already online." };
-    }
-
-    const [updatedOrganization] = await requireDb()
-      .update(organizations)
-      .set({
-        isAgentOnline: true,
-        updatedAt: sql`now()`,
-      })
-      .where(eq(organizations.id, organization.id))
-      .returning({ id: organizations.id });
-
-    if (!updatedOrganization) {
-      return { status: "error", message: "Organization not found." };
-    }
-
-    revalidatePath("/", "layout");
-    revalidatePath("/vault");
-
-    return { status: "success", message: "AI Agent is online." };
-  } catch (error) {
-    return {
-      status: "error",
-      message: error instanceof Error ? error.message : "AI Agent could not be turned on.",
     };
   }
 }

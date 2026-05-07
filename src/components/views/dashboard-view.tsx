@@ -1,14 +1,19 @@
 'use client'
 
+import Link from 'next/link'
 import {
     Activity,
     AlertTriangle,
+    ArrowRight,
     BarChart3,
+    CheckCircle2,
     Clock3,
+    CircleAlert,
     FileCheck2,
     FileText,
     Gauge,
     MessageCircle,
+    Lock,
     PlugZap,
     ShieldCheck,
     Target,
@@ -16,6 +21,7 @@ import {
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
     ChartContainer,
@@ -23,7 +29,11 @@ import {
     ChartTooltipContent,
     type ChartConfig,
 } from '@/components/ui/chart'
-import type { DashboardAnalytics, DashboardIntentBucket } from '@/lib/dashboard'
+import type {
+    DashboardAnalytics,
+    DashboardIntentBucket,
+    DashboardSetupChecklistItem,
+} from '@/lib/dashboard'
 import { cn } from '@/lib/utils'
 
 type DashboardViewProps = {
@@ -115,29 +125,73 @@ function CompactEmpty({ title, description }: { title: string; description: stri
     )
 }
 
+function SectionEmpty({ title, description }: { title: string; description: string }) {
+    return (
+        <div className="flex min-h-40 flex-col justify-center rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-5">
+            <p className="text-sm font-bold text-[var(--text)]">{title}</p>
+            <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[var(--text-muted)]">
+                {description}
+            </p>
+        </div>
+    )
+}
+
+function getChecklistStepState(
+    items: DashboardSetupChecklistItem[],
+    index: number,
+    item: DashboardSetupChecklistItem,
+) {
+    const priorItemsComplete = items.slice(0, index).every((previousItem) => previousItem.isComplete)
+    const isCurrent = !item.isComplete && priorItemsComplete
+    const isLocked = !item.isComplete && !priorItemsComplete
+
+    return {
+        isCurrent,
+        isLocked,
+    }
+}
+
 function SectionTitle({
     badge,
     title,
     description,
+    statLabel,
+    statValue,
     tone = 'muted',
 }: {
     badge: string
     title: string
     description: string
+    statLabel?: string
+    statValue?: string
     tone?: 'accent' | 'success' | 'warn' | 'error' | 'purple' | 'blue' | 'muted'
 }) {
     return (
-        <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-            <div>
-                <div className="flex items-center gap-2">
-                    <Badge tone={tone}>{badge}</Badge>
-                    <span className="text-[12px] font-semibold text-[var(--text-subtle)]">
+        <div className="mb-5 border-b border-[var(--border)] pb-4">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                        <Badge tone={tone}>{badge}</Badge>
+                    </div>
+                    <h2 className="mt-2 max-w-3xl text-[1.25rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--text)] sm:text-[1.5rem]">
+                        {title}
+                    </h2>
+                    <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[var(--text-muted)]">
                         {description}
-                    </span>
+                    </p>
                 </div>
-                <h2 className="mt-2 text-base font-bold tracking-normal text-[var(--text)]">
-                    {title}
-                </h2>
+
+                {statLabel && statValue ? (
+                    <div className="sm:border-l sm:border-[var(--border)] sm:pl-5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-subtle)]">
+                            {statLabel}
+                        </p>
+                        <p className="mt-1 text-right text-lg font-semibold tabular-nums tracking-[-0.01em] text-[var(--text)] sm:text-xl">
+                            {statValue}
+                        </p>
+                    </div>
+                ) : null}
             </div>
         </div>
     )
@@ -954,7 +1008,7 @@ function ApiHealth({ className, data }: DashboardCardProps) {
     ]
 
     return (
-        <Card className={cn('p-4', className)}>
+        <Card id="telegram-webhook-health" className={cn('p-4', className)}>
             <div className="mb-4 flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h2 className="text-xs font-bold text-[var(--text)]">API Health</h2>
@@ -998,78 +1052,361 @@ function ApiHealth({ className, data }: DashboardCardProps) {
     )
 }
 
-export function DashboardView({ data }: DashboardViewProps) {
+function SetupChecklist({ className, data }: DashboardCardProps) {
+    const checklist = data.setupStatus
+    const nextOpenIndex = checklist.items.findIndex((item) => !item.isComplete)
+    const nextOpenItem = nextOpenIndex >= 0 ? checklist.items[nextOpenIndex] : null
+    const completionRate =
+        checklist.totalCount > 0 ? Math.round((checklist.completedCount / checklist.totalCount) * 100) : 0
+    const lockedCount = checklist.items.filter(
+        (item, index) => getChecklistStepState(checklist.items, index, item).isLocked,
+    ).length
+
     return (
-        <div className="h-full overflow-auto px-4 py-4 lg:px-5 2xl:px-7">
-            <section>
-                <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <Badge tone="accent">Leads qualification</Badge>
-                            <span className="text-[12px] font-semibold text-[var(--text-subtle)]">
-                                Qualification analytics
+        <section
+            className={cn(
+                'overflow-hidden rounded-[1.75rem] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-none',
+                className,
+            )}
+        >
+            <div className="grid min-h-[calc(100dvh-10rem)] gap-0 xl:grid-cols-[minmax(280px,0.92fr)_minmax(0,1.08fr)]">
+                <aside className="border-b border-[var(--border)] bg-[var(--surface)] p-5 xl:border-b-0 xl:border-r xl:p-6">
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                            <Badge tone={nextOpenItem ? 'warn' : 'success'}>
+                                {nextOpenItem ? 'Sequential setup' : 'Setup complete'}
+                            </Badge>
+                            <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--text)]">
+                                Onboarding checklist
+                            </h2>
+                            <p className="mt-2 max-w-[34ch] text-[12px] leading-5 text-[var(--text-muted)]">
+                                Complete one step at a time. Future steps stay locked until the
+                                previous step is finished.
+                            </p>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                            <p className="text-3xl font-extrabold leading-none text-[var(--text)]">
+                                {checklist.completedCount}/{checklist.totalCount}
+                            </p>
+                            <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
+                                complete
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-6 rounded-[1.5rem] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
+                                    Progress
+                                </p>
+                                <p className="mt-1 text-lg font-bold text-[var(--text)]">
+                                    {completionRate}%
+                                </p>
+                            </div>
+                            <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+                                {lockedCount} locked
                             </span>
                         </div>
-                        <h1 className="mt-2 text-base font-bold tracking-normal text-[var(--text)]">
-                            Lead Qualification Snapshot
-                        </h1>
+                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--border)]">
+                            <div
+                                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+                                style={{ width: `${completionRate}%` }}
+                            />
+                        </div>
+                        <p className="mt-3 text-[12px] leading-5 text-[var(--text-muted)]">
+                            Keep going. Finish onboarding to unlock the full dashboard.
+                        </p>
                     </div>
-                    <Badge tone="accent">
-                        {data.totalLeads} leads analyzed
-                    </Badge>
+
+                    <div className="mt-4 rounded-[1.5rem] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+                        {nextOpenItem ? (
+                            <>
+                                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
+                                    Next action
+                                </p>
+                                <p className="mt-2 text-sm font-bold text-[var(--text)]">
+                                    {nextOpenItem.label}
+                                </p>
+                                <p className="mt-2 text-[12px] leading-5 text-[var(--text-muted)]">
+                                    {nextOpenItem.howToCheck}
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--success)]">
+                                    All clear
+                                </p>
+                                <p className="mt-2 text-sm font-bold text-[var(--text)]">
+                                    Setup checks are complete.
+                                </p>
+                                <p className="mt-2 text-[12px] leading-5 text-[var(--text-muted)]">
+                                    The dashboard can now run as a full operational console.
+                                </p>
+                            </>
+                        )}
+                    </div>
+                </aside>
+
+                <div className="p-4 sm:p-5 xl:p-6">
+                    {checklist.items.length === 0 ? (
+                        <CompactEmpty
+                            title="No checklist items"
+                            description="Checklist rows appear after organization state can be resolved."
+                        />
+                    ) : (
+                        <div className="space-y-3">
+                            {checklist.items.map((item, index) => {
+                                const { isCurrent, isLocked } = getChecklistStepState(
+                                    checklist.items,
+                                    index,
+                                    item,
+                                )
+                                const StatusIcon = item.isComplete
+                                    ? CheckCircle2
+                                    : isLocked
+                                      ? Lock
+                                      : CircleAlert
+                                const actionTone = item.isComplete
+                                    ? 'soft'
+                                    : isCurrent
+                                      ? 'default'
+                                      : 'outline'
+
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className="rounded-[1.5rem] bg-[var(--surface)] p-4 transition-transform duration-200 hover:-translate-y-[1px]"
+                                    >
+                                        <div className="flex items-start gap-4">
+                                            <div className="flex w-10 shrink-0 flex-col items-center pt-0.5">
+                                                <div
+                                                    className={cn(
+                                                        'flex size-8 items-center justify-center rounded-full border text-[11px] font-extrabold',
+                                                        item.isComplete
+                                                            ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
+                                                            : isCurrent
+                                                              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                                              : 'border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-muted)]',
+                                                    )}
+                                                >
+                                                    {item.isComplete ? (
+                                                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                                                    ) : (
+                                                        index + 1
+                                                    )}
+                                                </div>
+                                                {index < checklist.items.length - 1 ? (
+                                                    <div className="mt-2 h-full w-px flex-1 bg-[var(--border)]" />
+                                                ) : null}
+                                            </div>
+
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Badge
+                                                                tone={
+                                                                    item.isComplete
+                                                                        ? 'success'
+                                                                        : isCurrent
+                                                                          ? 'warn'
+                                                                          : 'muted'
+                                                                }
+                                                            >
+                                                                {item.statusLabel}
+                                                            </Badge>
+                                                            <span className="text-[12px] font-semibold text-[var(--text-subtle)]">
+                                                                Step {index + 1}/{checklist.items.length}
+                                                            </span>
+                                                            {isLocked ? (
+                                                                <span className="text-[12px] font-semibold text-[var(--text-subtle)]">
+                                                                    Locked until prior steps are done
+                                                                </span>
+                                                            ) : isCurrent ? (
+                                                                <span className="text-[12px] font-semibold text-[var(--text-subtle)]">
+                                                                    Next actionable step
+                                                                </span>
+                                                            ) : null}
+                                                        </div>
+
+                                                        <div className="mt-2 flex items-start gap-2">
+                                                            <StatusIcon
+                                                                className={cn(
+                                                                    'mt-0.5 size-4 shrink-0',
+                                                                    item.isComplete
+                                                                        ? 'text-[var(--success)]'
+                                                                        : isLocked
+                                                                          ? 'text-[var(--text-subtle)]'
+                                                                          : 'text-[var(--warn)]',
+                                                                )}
+                                                                aria-hidden="true"
+                                                            />
+                                                            <div className="min-w-0">
+                                                                <p className="text-sm font-bold text-[var(--text)]">
+                                                                    {item.label}
+                                                                </p>
+                                                                <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">
+                                                                    {item.howToCheck}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="shrink-0">
+                                                        {isLocked ? (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                disabled
+                                                                className="h-8 rounded-md px-2.5 text-[12px]"
+                                                            >
+                                                                Locked
+                                                            </Button>
+                                                        ) : (
+                                                            <Button
+                                                                asChild
+                                                                variant={actionTone}
+                                                                size="sm"
+                                                                className="h-8 gap-1.5 rounded-md px-2.5 text-[12px] active:scale-[0.98]"
+                                                            >
+                                                                <Link href={item.href}>
+                                                                    {item.ctaLabel}
+                                                                    <ArrowRight className="size-3.5" />
+                                                                </Link>
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    )}
                 </div>
+            </div>
+        </section>
+    )
+}
 
-                <div className="grid gap-3 xl:grid-cols-6 2xl:grid-cols-12">
-                    <IntentHeatmap className="xl:col-span-6 2xl:col-span-6" data={data} />
-                    <ConversionVelocity className="xl:col-span-3 2xl:col-span-3" data={data} />
-                    <PillarDistribution className="xl:col-span-3 2xl:col-span-3" data={data} />
-                </div>
-            </section>
+export function DashboardView({ data }: DashboardViewProps) {
+    const onboardingComplete =
+        data.hasCompletedOnboarding ||
+        data.setupStatus.completedCount === data.setupStatus.totalCount
+    const isLeadQualificationEmpty = data.totalLeads === 0
+    const isMessageTrendsEmpty = data.messageVolumeTrends.total === 0
+    const isApiHealthEmpty = data.apiHealth.gemini.total === 0 && data.apiHealth.telegramWebhook.total === 0
+    const isPipelineSignalsEmpty =
+        data.spamValueRatio.total === 0 &&
+        data.traceHealth.total === 0 &&
+        data.responseLatency.sampleCount === 0 &&
+        data.documentGenerationVolume.delivered === 0 &&
+        isApiHealthEmpty
+    const isFailureKnowledgeEmpty =
+        data.stepFailureAnalysis.every((row) => row.attempts === 0) &&
+        data.topKnowledgeSources.length === 0
 
-            <section className="mt-4">
-                <SectionTitle
-                    badge="Last 30 days"
-                    description="Telegram operations"
-                    title="Message Trends"
-                    tone="accent"
-                />
+    return (
+        <div className="h-full overflow-auto px-4 py-4 lg:px-5 2xl:px-7">
+            {onboardingComplete ? (
+                <>
+                    <section>
+                        <SectionTitle
+                            badge="Leads qualification"
+                            description="Qualification analytics"
+                            title="Lead Qualification Snapshot"
+                            statLabel="leads analyzed"
+                            statValue={numberFormatter(data.totalLeads)}
+                            tone="accent"
+                        />
 
-                <div className="grid gap-3 2xl:grid-cols-12">
-                    <DailyMessageVolume className="2xl:col-span-7" data={data} />
-                    <HourlyMessageVolume className="2xl:col-span-5" data={data} />
-                </div>
-            </section>
+                        {isLeadQualificationEmpty ? (
+                            <SectionEmpty
+                                title="No lead qualification data yet"
+                                description="This section will populate after Telegram conversations create leads and the AI evaluates their qualification signals."
+                            />
+                        ) : (
+                            <div className="grid gap-3 xl:grid-cols-6 2xl:grid-cols-12">
+                                <IntentHeatmap className="xl:col-span-6 2xl:col-span-6" data={data} />
+                                <ConversionVelocity className="xl:col-span-3 2xl:col-span-3" data={data} />
+                                <PillarDistribution className="xl:col-span-3 2xl:col-span-3" data={data} />
+                            </div>
+                        )}
+                    </section>
 
-            <section className="mt-4">
-                <SectionTitle
-                    badge="Operational health"
-                    description="Latency, trace success, document generation, spam ratio, and API readiness"
-                    title="Pipeline Signals"
-                    tone="accent"
-                />
+                    <section className="mt-4">
+                        <SectionTitle
+                            badge="Last 30 days"
+                            description="Telegram operations"
+                            title="Message Trends"
+                            tone="accent"
+                        />
 
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-                    <SpamValueRatio data={data} />
-                    <SuccessfulTraceRates data={data} />
-                    <ResponseLatency data={data} />
-                    <DocumentGenerationVolume data={data} />
-                    <ApiHealth data={data} />
-                </div>
-            </section>
+                        {isMessageTrendsEmpty ? (
+                            <SectionEmpty
+                                title="No message trend data yet"
+                                description="Daily and hourly trends will appear after prospects send Telegram messages in the active organization."
+                            />
+                        ) : (
+                            <div className="grid gap-3 2xl:grid-cols-12">
+                                <DailyMessageVolume className="2xl:col-span-7" data={data} />
+                                <HourlyMessageVolume className="2xl:col-span-5" data={data} />
+                            </div>
+                        )}
+                    </section>
 
-            <section className="mt-4">
-                <SectionTitle
-                    badge="Failure & knowledge report"
-                    description="Step failures and knowledge sources that need review"
-                    title="Failure & Knowledge Analysis"
-                    tone="accent"
-                />
+                    <section className="mt-4">
+                        <SectionTitle
+                            badge="Operational health"
+                            description="Latency, trace success, document generation, spam ratio, and API readiness"
+                            title="Pipeline Signals"
+                            tone="accent"
+                        />
 
-                <div className="grid gap-3 2xl:grid-cols-12">
-                    <StepFailureAnalysis className="2xl:col-span-7" data={data} />
-                    <TopKnowledgeSources className="2xl:col-span-5" data={data} />
-                </div>
-            </section>
+                        {isPipelineSignalsEmpty ? (
+                            <SectionEmpty
+                                title="No pipeline signal data yet"
+                                description="Operational health metrics will appear after messages run through the agent pipeline, replies are generated, documents are delivered, or API checks are recorded."
+                            />
+                        ) : (
+                            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+                                <SpamValueRatio data={data} />
+                                <SuccessfulTraceRates data={data} />
+                                <ResponseLatency data={data} />
+                                <DocumentGenerationVolume data={data} />
+                                <ApiHealth data={data} />
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="mt-4">
+                        <SectionTitle
+                            badge="Failure & knowledge report"
+                            description="Step failures and knowledge sources that need review"
+                            title="Failure & Knowledge Analysis"
+                            tone="accent"
+                        />
+
+                        {isFailureKnowledgeEmpty ? (
+                            <SectionEmpty
+                                title="No failure or knowledge data yet"
+                                description="Step-level failure analysis and top retrieved Knowledge Vault sources will appear after traced agent replies run with vault retrieval."
+                            />
+                        ) : (
+                            <div className="grid gap-3 2xl:grid-cols-12">
+                                <StepFailureAnalysis className="2xl:col-span-7" data={data} />
+                                <TopKnowledgeSources className="2xl:col-span-5" data={data} />
+                            </div>
+                        )}
+                    </section>
+                </>
+            ) : (
+                <SetupChecklist data={data} />
+            )}
         </div>
     )
 }

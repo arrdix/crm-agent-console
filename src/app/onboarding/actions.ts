@@ -5,10 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireDb } from "@/db/require-db";
 import { organizations } from "@/db/schema";
-import { getAppBaseUrl } from "@/lib/app-config";
 import { getOwnedOrganization, requireCurrentUser } from "@/lib/current-company";
-import { recordIntegrationHealthEvent } from "@/lib/integration-health";
-import { setTelegramWebhook } from "@/lib/telegram";
 
 const onboardingSchema = z.object({
   name: z.string().trim().min(1, "Company name is required.").max(160, "Company name is too long."),
@@ -16,8 +13,6 @@ const onboardingSchema = z.object({
   brandVoice: z.string().trim().min(1, "Brand voice is required."),
   replyInstructions: z.string().trim().min(1, "Reply instructions are required."),
   conversationRules: z.string().trim().min(1, "Conversation rules are required."),
-  telegramBotToken: z.string().trim().min(1, "Telegram bot token is required."),
-  telegramWebhookSecret: z.string().trim().min(1, "Telegram webhook secret is required."),
 });
 
 export type CreateCompanyState = {
@@ -28,38 +23,6 @@ export type CreateCompanyState = {
 function formValue(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
-}
-
-function buildTelegramWebhookUrl() {
-  const appBaseUrl = getAppBaseUrl();
-
-  if (!appBaseUrl) {
-    return null;
-  }
-
-  return `${appBaseUrl}/api/webhooks/telegram`;
-}
-
-async function recordTelegramWebhookHealth(input: {
-  organizationId: string;
-  status: "success" | "failed";
-  errorSummary?: string;
-  webhookUrlConfigured: boolean;
-}) {
-  try {
-    await recordIntegrationHealthEvent({
-      organizationId: input.organizationId,
-      service: "telegram_webhook",
-      operation: "setWebhook",
-      status: input.status,
-      errorSummary: input.errorSummary,
-      metadata: {
-        webhookUrlConfigured: input.webhookUrlConfigured,
-      },
-    });
-  } catch (error) {
-    console.error("Telegram webhook health event recording failed", error);
-  }
 }
 
 export async function createCompany(_state: CreateCompanyState, formData: FormData): Promise<CreateCompanyState> {
@@ -76,8 +39,6 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
     brandVoice: formValue(formData, "brandVoice"),
     replyInstructions: formValue(formData, "replyInstructions"),
     conversationRules: formValue(formData, "conversationRules"),
-    telegramBotToken: formValue(formData, "telegramBotToken"),
-    telegramWebhookSecret: formValue(formData, "telegramWebhookSecret"),
   });
 
   if (!parsed.success) {
@@ -98,8 +59,9 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
       brandVoice: parsed.data.brandVoice,
       replyInstructions: parsed.data.replyInstructions,
       conversationRules: parsed.data.conversationRules,
-      telegramBotToken: parsed.data.telegramBotToken,
-      telegramWebhookSecret: parsed.data.telegramWebhookSecret,
+      telegramBotToken: null,
+      telegramWebhookSecret: null,
+      hasCompletedOnboarding: false,
     })
     .onConflictDoUpdate({
       target: organizations.ownerUserId,
@@ -110,8 +72,7 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
         brandVoice: parsed.data.brandVoice,
         replyInstructions: parsed.data.replyInstructions,
         conversationRules: parsed.data.conversationRules,
-        telegramBotToken: parsed.data.telegramBotToken,
-        telegramWebhookSecret: parsed.data.telegramWebhookSecret,
+        hasCompletedOnboarding: false,
       },
     })
     .returning({ id: organizations.id });
@@ -124,48 +85,6 @@ export async function createCompany(_state: CreateCompanyState, formData: FormDa
   }
 
   await db.update(organizations).set({ ownerUserId: user.id }).where(eq(organizations.id, organization.id));
-
-  const webhookUrl = buildTelegramWebhookUrl();
-
-  if (!webhookUrl) {
-    await recordTelegramWebhookHealth({
-      organizationId: organization.id,
-      status: "failed",
-      errorSummary: "APP_BASE_URL is not configured.",
-      webhookUrlConfigured: false,
-    });
-
-    return {
-      status: "error",
-      message: "Company settings were saved, but Telegram webhook registration failed: APP_BASE_URL is not configured.",
-    };
-  }
-
-  const webhookResult = await setTelegramWebhook(
-    parsed.data.telegramBotToken,
-    webhookUrl,
-    parsed.data.telegramWebhookSecret,
-  );
-
-  if (!webhookResult.ok) {
-    await recordTelegramWebhookHealth({
-      organizationId: organization.id,
-      status: "failed",
-      errorSummary: webhookResult.error,
-      webhookUrlConfigured: true,
-    });
-
-    return {
-      status: "error",
-      message: `Company settings were saved, but Telegram webhook registration failed: ${webhookResult.error}`,
-    };
-  }
-
-  await recordTelegramWebhookHealth({
-    organizationId: organization.id,
-    status: "success",
-    webhookUrlConfigured: true,
-  });
 
   return {
     status: "success",

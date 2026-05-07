@@ -47,11 +47,19 @@ const leadExtractionSchema = z.object({
 
 export const pipelineInputSchema = z.object({
   organization: z.custom<typeof organizations.$inferSelect>(),
-  telegramUserId: z.string().min(1),
+  platform: z.enum(["telegram", "whatsapp"]).default("telegram"),
+  externalMessageId: z.string().min(1).optional(),
+  externalContactId: z.string().min(1).optional(),
+  externalChatId: z.string().min(1).optional(),
+  telegramUserId: z.string().min(1).optional(),
   displayName: z.string().nullable(),
+  phone: z.string().nullable().optional(),
   messageText: z.string().min(1),
   telegramMessageId: z.number().int().optional(),
-  chatId: z.number().int(),
+  chatId: z.number().int().optional(),
+  messageType: z.string().min(1).default("text"),
+  occurredAt: z.date().optional(),
+  providerMetadata: z.record(z.unknown()).optional(),
 });
 
 export type PipelineResult = {
@@ -64,6 +72,7 @@ export type PipelineResult = {
 
 export type RecordedIncomingMessage = {
   leadId: string;
+  wasNewMessage: boolean;
   notification: {
     id: string;
     leadName: string | null;
@@ -137,6 +146,16 @@ export async function recordIncomingMessage(
 ): Promise<RecordedIncomingMessage> {
   const parsed = pipelineInputSchema.parse(input);
   const db = requireDb();
+  const externalContactId = parsed.externalContactId ?? parsed.telegramUserId;
+  const externalChatId = parsed.externalChatId ?? parsed.chatId?.toString() ?? externalContactId;
+  const legacyTelegramUserId = parsed.telegramUserId ?? externalContactId;
+  const externalMessageId =
+    parsed.externalMessageId ??
+    (parsed.telegramMessageId ? `telegram:${parsed.telegramMessageId}` : undefined);
+
+  if (!externalContactId || !externalChatId || !legacyTelegramUserId) {
+    throw new Error("Incoming message is missing platform contact identity.");
+  }
 
   // TODO: Kill Switch should short-circuit AI replies per organization or per lead.
   // TODO: Ghosting Mode should silently store messages without sending a response.
@@ -145,43 +164,97 @@ export async function recordIncomingMessage(
     .insert(leads)
     .values({
       organizationId: parsed.organization.id,
-      telegramUserId: parsed.telegramUserId,
+      telegramUserId: legacyTelegramUserId,
+      platform: parsed.platform,
+      externalContactId,
+      externalChatId,
+      displayName: parsed.displayName,
       name: parsed.displayName,
+      phone: parsed.phone,
     })
     .onConflictDoUpdate({
-      target: [leads.organizationId, leads.telegramUserId],
+      target: [leads.organizationId, leads.platform, leads.externalContactId],
       set: {
+        telegramUserId: legacyTelegramUserId,
+        externalChatId,
+        displayName: parsed.displayName ?? sql`${leads.displayName}`,
         name: parsed.displayName ?? sql`${leads.name}`,
+        phone: parsed.phone ?? sql`${leads.phone}`,
         updatedAt: sql`now()`,
       },
     })
     .returning();
 
-  const [message] = await db
+  const messageValues = {
+    leadId: lead.id,
+    organizationId: parsed.organization.id,
+    content: parsed.messageText,
+    sender: "user" as const,
+    platform: parsed.platform,
+    externalMessageId,
+    externalChatId,
+    messageType: parsed.messageType,
+    metadata: {
+      telegramMessageId: parsed.telegramMessageId,
+      chatId: parsed.chatId ?? externalChatId,
+      externalContactId,
+      externalChatId,
+      phone: parsed.phone,
+      provider: parsed.platform,
+      providerMetadata: parsed.providerMetadata ?? {},
+    },
+    createdAt: parsed.occurredAt,
+  };
+  const insertBuilder = db
     .insert(messages)
-    .values({
-      leadId: lead.id,
-      organizationId: parsed.organization.id,
-      content: parsed.messageText,
-      sender: "user",
-      metadata: {
-        telegramMessageId: parsed.telegramMessageId,
-        chatId: parsed.chatId,
-      },
-    })
-    .returning({
-      id: messages.id,
-      content: messages.content,
-      createdAt: messages.createdAt,
-    });
+    .values(messageValues)
+    .$dynamic();
+  const [message] = externalMessageId
+    ? await insertBuilder
+        .onConflictDoNothing({
+          target: [messages.organizationId, messages.platform, messages.externalMessageId],
+        })
+        .returning({
+          id: messages.id,
+          content: messages.content,
+          createdAt: messages.createdAt,
+        })
+    : await insertBuilder.returning({
+        id: messages.id,
+        content: messages.content,
+        createdAt: messages.createdAt,
+      });
+  const recordedMessage = message ?? (externalMessageId
+    ? await db
+        .select({
+          id: messages.id,
+          content: messages.content,
+          createdAt: messages.createdAt,
+        })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.organizationId, parsed.organization.id),
+            eq(messages.platform, parsed.platform),
+            eq(messages.externalMessageId, externalMessageId),
+          ),
+        )
+        .limit(1)
+        .then((rows) => rows[0])
+    : null);
+
+  if (!recordedMessage) {
+    throw new Error("Incoming message could not be recorded.");
+  }
 
   return {
     leadId: lead.id,
+    wasNewMessage: Boolean(message),
     notification: {
-      id: message.id,
+      id: recordedMessage.id,
       leadName: lead.name,
-      preview: message.content,
-      createdAt: message.createdAt.toISOString(),
+      preview: recordedMessage.content,
+      createdAt: recordedMessage.createdAt.toISOString(),
     },
   };
 }
@@ -208,7 +281,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
 
   // TODO: Move anti-spam into a dedicated pre-DB flow if the product should drop troll messages before storage.
   const spamPrompt = [
-    "Classify whether this Telegram CRM inbound message should be dropped.",
+    "Classify whether this CRM inbound message should be dropped.",
     "Drop only obvious spam, abuse, bot noise, or trolling.",
     "Do not drop normal greetings, short openers, or early discovery messages; those should be answered.",
     `Message: ${JSON.stringify(input.queryText)}`,
@@ -245,7 +318,7 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
   }
 
   const extractionPrompt = [
-    "Extract CRM lead fields and update cumulative lead qualification memory from this Telegram conversation.",
+    "Extract CRM lead fields and update cumulative lead qualification memory from this messaging conversation.",
     "Qualification is based on four pillars: intent, budget, timeline, and authority.",
     "For each pillar, use state identified only when the information is clearly established, negated only when the lead explicitly contradicts prior information, and unknown when it is not present.",
     "Preserve previously identified or negated pillar information unless the latest message explicitly changes it.",
@@ -372,6 +445,9 @@ export async function generateAgentReply(input: GenerateAgentReplyInput): Promis
       organizationId: input.organization.id,
       content,
       sender: "ai" as const,
+      platform: lead.platform,
+      externalChatId: lead.externalChatId,
+      messageType: "text",
       metadata: {
         model: "gemini-2.5-flash",
         retrievedKnowledgeIds: knowledgeChunks.map((chunk) => chunk.id),
