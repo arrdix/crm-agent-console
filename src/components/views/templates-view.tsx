@@ -33,12 +33,12 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { InfoHint } from '@/components/ui/info-hint'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
     Sheet,
     SheetContent,
-    SheetDescription,
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
@@ -646,10 +646,13 @@ function TemplateLibrary({
         <div className="h-full overflow-auto bg-[var(--app-bg)] px-7 py-6">
             <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
                 <div>
-                    <h2 className="text-[14px] font-semibold text-[var(--text)]">PDF Templates</h2>
-                    <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
-                        Build reusable document layouts for offers, invoices, and promotions.
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                        <h2 className="text-[14px] font-semibold text-[var(--text)]">PDF Templates</h2>
+                        <InfoHint
+                            content="Reusable layouts for offers, invoices, and promotions."
+                            label="PDF templates details"
+                        />
+                    </div>
                 </div>
                 <Button asChild icon={<Plus className="size-3.5" />}>
                     <Link href="/templates/new" onClick={actionLog}>
@@ -708,7 +711,6 @@ function TemplateLibrary({
                     <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4">
                         <SheetHeader className="pr-8">
                             <SheetTitle>{previewTemplate?.name ?? 'PDF Preview'}</SheetTitle>
-                            <SheetDescription>Generated with mock customer and product data.</SheetDescription>
                         </SheetHeader>
                     </div>
 
@@ -826,9 +828,9 @@ function EditorSidebar({
                     <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
                         Template
                     </p>
-                    <p className="truncate text-[12px] text-[var(--text-muted)]">
-                        {isDirty ? 'Unsaved changes' : 'UI-only mock editor'}
-                    </p>
+                    {isDirty ? (
+                        <p className="truncate text-[12px] text-[var(--text-muted)]">Unsaved changes</p>
+                    ) : null}
                 </div>
                 {isDirty ? <Badge tone="warn">Unsaved</Badge> : null}
             </div>
@@ -890,12 +892,12 @@ function EditorSidebar({
             </div>
 
             <div className="mb-5 mt-5">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
-                    Variables
-                </p>
-                <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">
-                    Click a chip to copy its placeholder.
-                </p>
+                <div className="flex items-center gap-1.5">
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-subtle)]">
+                        Variables
+                    </p>
+                    <InfoHint content="Click a chip to copy its placeholder." label="Variables details" />
+                </div>
             </div>
             <div className="space-y-5">
                 {variableGroups.map((group) => (
@@ -914,11 +916,11 @@ function EditorSidebar({
                 <div className="flex items-center gap-2 text-xs font-bold text-[var(--text)]">
                     <Grid3X3 className="size-4 text-[var(--accent)]" />
                     Elements
+                    <InfoHint
+                        content="Table fields are reserved for generated row data and should stay inside table elements."
+                        label="Elements details"
+                    />
                 </div>
-                <p className="mt-2 text-[12px] leading-5 text-[var(--text-muted)]">
-                    Use these fields inside text blocks. Table fields such as Offer Items Table are
-                    reserved for generated row data and should be placed in table elements only.
-                </p>
             </section>
         </aside>
     )

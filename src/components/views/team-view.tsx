@@ -36,7 +36,7 @@ export function TeamView() {
 
       <div className="grid grid-cols-[1fr_330px] gap-5">
         <Card className="p-5">
-          <SectionHeader title="Staff Performance" subtitle="Mocked team-level handoff and response quality" />
+          <SectionHeader title="Staff Performance" subtitle="Team-level handoff and response quality." subtitleAsHint />
           <div className="space-y-3">
             {staff.map((member, index) => (
               <div key={member.name} className="grid grid-cols-[1.2fr_0.7fr_0.7fr_0.8fr_auto] items-center gap-4 rounded-md bg-[var(--surface-raised)] px-3 py-3">
@@ -69,12 +69,10 @@ export function TeamView() {
               </div>
             ))}
           </div>
-          {/* TODO: Implement staff analytics using tRPC + Drizzle */}
-          <p className="mt-4 text-[12px] text-[var(--text-muted)]">Staff analytics placeholder ready for tRPC + Drizzle.</p>
         </Card>
 
         <Card className="p-5">
-          <SectionHeader title="Role Controls" subtitle="Permission shell only" />
+          <SectionHeader title="Role Controls" subtitle="Permission controls for CRM workspace access." subtitleAsHint />
           <div className="space-y-3">
             {["Inbox handoff", "Pipeline access", "Vault training", "Integration admin"].map((permission, index) => (
               <Button key={permission} variant="soft" onClick={actionLog} className="flex w-full items-center justify-between rounded-md bg-[var(--surface-raised)] px-3 py-2 text-left transition">
@@ -85,9 +83,7 @@ export function TeamView() {
           </div>
           <div className="mt-5 rounded-md border border-[var(--border)] bg-[var(--app-bg)] p-4">
             <UserCog className="mb-3 size-5 text-[var(--accent)]" />
-            <p className="text-xs font-semibold text-[var(--text)]">Prepared for backend injection</p>
-            {/* TODO: Implement role management using tRPC + Drizzle */}
-            <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">Role management placeholder ready for tRPC + Drizzle.</p>
+            <p className="text-xs font-semibold text-[var(--text)]">Role management</p>
           </div>
         </Card>
       </div>

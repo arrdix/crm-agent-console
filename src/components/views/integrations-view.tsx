@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -296,10 +297,11 @@ export function IntegrationsView({
   return (
     <div className="h-full overflow-auto px-7 py-6">
       <div className="mb-6 flex items-end justify-between gap-4">
-        <SectionHeader title="Messaging Channels" subtitle="Connect customer messaging providers for this workspace" />
+        <SectionHeader title="Messaging Channels" subtitle="Connect customer messaging providers for this workspace." subtitleAsHint />
         <div className="hidden items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--text-muted)] md:flex">
           <MessageCircle className="size-4 text-[var(--accent)]" />
-          One Telegram bot and one WhatsApp session per organization
+          1 bot · 1 session
+          <InfoHint content="Each organization can use one Telegram bot and one WhatsApp gateway session." label="Channel limit details" />
         </div>
       </div>
 
@@ -311,8 +313,10 @@ export function IntegrationsView({
                 <Send className="size-5" />
               </span>
               <div>
-                <h2 className="text-sm font-semibold text-[var(--text)]">Telegram</h2>
-                <p className="mt-1 text-[12px] text-[var(--text-muted)]">Register the bot webhook for inbound messages and document replies.</p>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-semibold text-[var(--text)]">Telegram</h2>
+                  <InfoHint content="Registers the bot webhook for inbound messages and document replies." label="Telegram setup details" />
+                </div>
               </div>
             </div>
             <Badge tone={statusTone(telegramConnection?.status)}>{statusLabel(telegramConnection?.status)}</Badge>
@@ -327,7 +331,12 @@ export function IntegrationsView({
               <div className="text-[12px] text-[var(--text-muted)]">
                 {telegramConnection?.lastStatusAt
                   ? `Last checked ${formatLastChecked(telegramConnection.lastStatusAt)}`
-                  : "Webhook secret is assigned internally from the organization id"}
+                  : (
+                    <span className="inline-flex items-center gap-1.5">
+                      Not connected
+                      <InfoHint content="Webhook secret is assigned internally from the organization id." label="Webhook secret details" />
+                    </span>
+                  )}
               </div>
               <Button type="submit" loading={telegramPending} icon={<Bot className="size-4" />}>
                 Connect Telegram
@@ -344,8 +353,10 @@ export function IntegrationsView({
                 <Smartphone className="size-5" />
               </span>
               <div>
-                <h2 className="text-sm font-semibold text-[var(--text)]">WhatsApp</h2>
-                <p className="mt-1 text-[12px] text-[var(--text-muted)]">Start the gateway session, scan QR when required, and send replies through the active session.</p>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-semibold text-[var(--text)]">WhatsApp</h2>
+                  <InfoHint content="Start a gateway session, then scan QR when required." label="WhatsApp setup details" />
+                </div>
               </div>
             </div>
             <Badge tone={statusTone(whatsappLogin.status)}>{statusLabel(whatsappLogin.status)}</Badge>
@@ -362,14 +373,14 @@ export function IntegrationsView({
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[12px] font-semibold text-[var(--text)]">QR ready to scan</p>
-                    <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">The scan popup opens automatically when a QR is available.</p>
                   </div>
                   <QrCode className="size-5 text-[var(--accent)]" />
                 </div>
               ) : (
                 <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
                   <CheckCircle2 className="size-4 text-[var(--text-subtle)]" />
-                  QR appears here when the gateway returns a waiting-for-scan state.
+                  QR pending
+                  <InfoHint content="A QR appears when the gateway returns a waiting-for-scan state." label="QR status details" />
                 </div>
               )}
             </div>

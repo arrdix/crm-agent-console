@@ -270,12 +270,7 @@ function UploadSection({
             </Dialog>
 
             <Card className="flex h-full flex-col p-5">
-                <div className="mb-4 flex flex-col gap-1">
-                    <SectionHeader title={title} />
-                    <p className="text-[12px] font-medium text-[var(--text-muted)]">
-                        {description}
-                    </p>
-                </div>
+                <SectionHeader title={title} subtitle={description} subtitleAsHint />
 
                 <form ref={formRef} action={formAction} className="mb-5">
                     <input type="hidden" name="organizationId" value={organizationId} />
@@ -421,7 +416,7 @@ function UploadSection({
                         ) : (
                             <EmptyState
                                 title={`No ${title.toLowerCase()}`}
-                                description="Upload a TXT, MD, PDF, or DOCX file to train the retrieval index."
+                                description="Upload a supported file to train retrieval."
                             />
                         )}
                     </div>
@@ -443,10 +438,11 @@ export function VaultView({ organization, sources }: VaultViewProps) {
     return (
         <div className="h-full overflow-auto px-7 py-6">
             <div className="mb-5">
-                <h2 className="text-[14px] font-semibold text-[var(--text)]">Knowledge Vault</h2>
-                <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
-                    RAG sources
-                </p>
+                <SectionHeader
+                    title="Knowledge Vault"
+                    subtitle="RAG sources used by generated replies."
+                    subtitleAsHint
+                />
             </div>
 
             <div className="grid w-full grid-cols-1 items-stretch gap-4 lg:grid-cols-3">

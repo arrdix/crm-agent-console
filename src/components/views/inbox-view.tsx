@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { InfoHint } from '@/components/ui/info-hint'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import type {
@@ -170,7 +171,7 @@ export function InboxView({ conversations }: InboxViewProps) {
             <div className="flex h-full items-center justify-center bg-[var(--app-bg)] p-6">
                 <EmptyState
                     title="No conversations yet"
-                    description="New messaging leads will appear here after connected webhooks store messages in the database."
+                    description="New messaging leads will appear here."
                 />
             </div>
         )
@@ -270,7 +271,7 @@ export function InboxView({ conversations }: InboxViewProps) {
                     {chat.messages.length === 0 ? (
                         <EmptyState
                             title="No messages in this thread"
-                            description="This lead exists, but no stored messages were found for the selected conversation."
+                            description="No stored messages found."
                         />
                     ) : null}
                     {chat.messages.map((message) => {
@@ -398,7 +399,13 @@ export function InboxView({ conversations }: InboxViewProps) {
                 <Card className="mt-3 p-4">
                     <div className="flex items-start justify-between gap-3">
                         <div>
-                            <p className="text-[12px] text-[var(--text-muted)]">Qualification</p>
+                            <div className="flex items-center gap-1.5">
+                                <p className="text-[12px] text-[var(--text-muted)]">Qualification</p>
+                                <InfoHint
+                                    content={chat.qualificationSummary.lastEvaluationReason}
+                                    label="Qualification reason"
+                                />
+                            </div>
                             <p className="mt-1 text-2xl font-semibold text-[var(--text)]">
                                 {qualificationScore}
                                 <span className="text-xs font-medium text-[var(--text-subtle)]">
@@ -425,15 +432,18 @@ export function InboxView({ conversations }: InboxViewProps) {
                             {chat.qualificationSummary.unlockedPillars} of 4
                         </span>
                     </div>
-                    <p className="mt-3 break-words text-[12px] leading-5 text-[var(--text-muted)]">
-                        {chat.qualificationSummary.lastEvaluationReason}
-                    </p>
                 </Card>
                 <Card className="mt-3 p-4">
                     <div className="flex items-center justify-between gap-2">
-                        <p className="text-[12px] text-[var(--text-muted)]">
-                            Qualification Summary
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                            <p className="text-[12px] text-[var(--text-muted)]">
+                                Qualification Summary
+                            </p>
+                            <InfoHint
+                                content="Signals are extracted from customer messages and updated as evidence appears."
+                                label="Qualification summary details"
+                            />
+                        </div>
                         <span className="text-[12px] text-[var(--text-subtle)]">
                             {chat.qualificationSummary.unlockedPillars}/4
                         </span>

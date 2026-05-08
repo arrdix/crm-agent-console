@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { InfoHint } from '@/components/ui/info-hint'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { LeadListItem, LeadListResult } from '@/lib/leads'
@@ -208,7 +209,7 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
             <aside className="border-l border-[var(--border)] bg-[var(--app-bg)] p-7">
                 <EmptyState
                     title="Select a lead"
-                    description="Lead details will appear after records are available."
+                    description="Choose a record to inspect."
                 />
             </aside>
         )
@@ -274,7 +275,12 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                                 {lead.stage}
                             </Badge>
                             <span className="mt-1 block text-xs font-semibold text-[var(--text-muted)]">
-                                Based on conversation analysis
+                                AI-qualified
+                                <InfoHint
+                                    content="Score and stage come from conversation signals captured by the AI."
+                                    label="AI qualification details"
+                                    className="ml-1 align-middle"
+                                />
                             </span>
                         </span>
                     </div>
@@ -322,8 +328,7 @@ function DetailRail({ lead, onClose }: { lead?: LeadListItem; onClose: () => voi
                                 No documents used
                             </div>
                             <p className="text-[10px] leading-5 text-[var(--text-subtle)]">
-                                RAG evidence will appear after AI replies retrieve knowledge
-                                sources.
+                                Awaiting RAG evidence.
                             </p>
                         </div>
                     )}
@@ -435,7 +440,7 @@ export function LeadsView({ data }: { data: LeadListResult }) {
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-10">
                         <EmptyState
                             title="No leads"
-                            description="New messaging conversations will appear here after connected webhooks receive messages."
+                            description="New messaging conversations will appear here."
                         />
                     </div>
                 )}

@@ -2,31 +2,24 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useActionState, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import {
-    ArrowLeft,
-    Check,
-    Eye,
-    FileText,
-    Megaphone,
-    Save,
-    Star,
-    Table2,
-} from 'lucide-react'
+    useActionState,
+    useEffect,
+    useMemo,
+    useState,
+    type ComponentType,
+    type ReactNode,
+} from 'react'
+import { ArrowLeft, Check, Eye, FileText, Megaphone, Save, Star, Table2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { InfoHint } from '@/components/ui/info-hint'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetHeader,
-    SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useToast } from '@/components/ui/toast-provider'
 import {
     createDocumentTemplate,
@@ -146,7 +139,13 @@ function MetadataGrid({ columns = 3, compact = false }: { columns?: 2 | 3; compa
     return (
         <div className={cn('grid gap-1.5', columns === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
             {Array.from({ length: columns * 2 }).map((_, index) => (
-                <div key={`meta:${index}`} className={cn('min-w-0 space-y-1 rounded-[3px] border border-[var(--border)]', compact ? 'p-1.5' : 'p-2')}>
+                <div
+                    key={`meta:${index}`}
+                    className={cn(
+                        'min-w-0 space-y-1 rounded-[3px] border border-[var(--border)]',
+                        compact ? 'p-1.5' : 'p-2',
+                    )}
+                >
                     <SkeletonLine className="w-7" />
                     <SkeletonLine className="w-full bg-[var(--border-strong)]" />
                 </div>
@@ -157,7 +156,12 @@ function MetadataGrid({ columns = 3, compact = false }: { columns?: 2 | 3; compa
 
 function DocumentHeader({ stacked = false }: { stacked?: boolean }) {
     return (
-        <header className={cn('border-b border-[var(--border)] pb-3', stacked ? 'space-y-3' : 'flex items-start justify-between gap-5')}>
+        <header
+            className={cn(
+                'border-b border-[var(--border)] pb-3',
+                stacked ? 'space-y-3' : 'flex items-start justify-between gap-5',
+            )}
+        >
             <LogoMark />
             <div className={cn(stacked ? 'w-full' : 'w-[48%]')}>
                 <MetadataGrid compact />
@@ -166,18 +170,49 @@ function DocumentHeader({ stacked = false }: { stacked?: boolean }) {
     )
 }
 
-function TitleStack({ align = 'left', compact = false }: { align?: 'left' | 'right'; compact?: boolean }) {
+function TitleStack({
+    align = 'left',
+    compact = false,
+}: {
+    align?: 'left' | 'right'
+    compact?: boolean
+}) {
     return (
         <div className={cn('space-y-2', align === 'right' && 'ml-auto text-right')}>
-            <SkeletonLine className={cn('w-24 bg-[var(--accent-soft)]', align === 'right' && 'ml-auto')} />
-            <SkeletonBlock className={cn('h-5 bg-[var(--border-strong)]', compact ? 'w-48' : 'w-64 max-w-full', align === 'right' && 'ml-auto')} />
-            <SkeletonBlock className={cn('h-5 bg-[var(--border-strong)]', compact ? 'w-36' : 'w-52', align === 'right' && 'ml-auto')} />
+            <SkeletonLine
+                className={cn('w-24 bg-[var(--accent-soft)]', align === 'right' && 'ml-auto')}
+            />
+            <SkeletonBlock
+                className={cn(
+                    'h-5 bg-[var(--border-strong)]',
+                    compact ? 'w-48' : 'w-64 max-w-full',
+                    align === 'right' && 'ml-auto',
+                )}
+            />
+            <SkeletonBlock
+                className={cn(
+                    'h-5 bg-[var(--border-strong)]',
+                    compact ? 'w-36' : 'w-52',
+                    align === 'right' && 'ml-auto',
+                )}
+            />
         </div>
     )
 }
 
-function ParagraphBars({ lines = 3, width = 'full' }: { lines?: 2 | 3 | 4; width?: 'full' | 'wide' | 'narrow' }) {
-    const widths = width === 'narrow' ? ['w-3/4', 'w-2/3', 'w-1/2', 'w-7/12'] : width === 'wide' ? ['w-full', 'w-11/12', 'w-5/6', 'w-3/4'] : ['w-full', 'w-4/5', 'w-11/12', 'w-2/3']
+function ParagraphBars({
+    lines = 3,
+    width = 'full',
+}: {
+    lines?: 2 | 3 | 4
+    width?: 'full' | 'wide' | 'narrow'
+}) {
+    const widths =
+        width === 'narrow'
+            ? ['w-3/4', 'w-2/3', 'w-1/2', 'w-7/12']
+            : width === 'wide'
+              ? ['w-full', 'w-11/12', 'w-5/6', 'w-3/4']
+              : ['w-full', 'w-4/5', 'w-11/12', 'w-2/3']
 
     return (
         <div className="space-y-1.5">
@@ -191,31 +226,58 @@ function ParagraphBars({ lines = 3, width = 'full' }: { lines?: 2 | 3 | 4; width
 function SectionHeader({ narrow = false }: { narrow?: boolean }) {
     return (
         <div className="flex items-center justify-between gap-4 border-b border-[var(--border)] pb-2">
-            <SkeletonLine className={narrow ? 'w-24 bg-[var(--border-strong)]' : 'w-36 bg-[var(--border-strong)]'} />
+            <SkeletonLine
+                className={
+                    narrow ? 'w-24 bg-[var(--border-strong)]' : 'w-36 bg-[var(--border-strong)]'
+                }
+            />
             <SkeletonLine className="w-12" />
         </div>
     )
 }
 
-function TableSkeleton({ rows = 3, columns = 'wide' }: { rows?: 2 | 3 | 4; columns?: 'compact' | 'wide' }) {
-    const grid = columns === 'compact'
-        ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,0.45fr)_minmax(0,0.8fr)]'
-        : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1.25fr)_minmax(0,0.75fr)_minmax(0,0.45fr)_minmax(0,0.8fr)]'
+function TableSkeleton({
+    rows = 3,
+    columns = 'wide',
+}: {
+    rows?: 2 | 3 | 4
+    columns?: 'compact' | 'wide'
+}) {
+    const grid =
+        columns === 'compact'
+            ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,0.45fr)_minmax(0,0.8fr)]'
+            : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1.25fr)_minmax(0,0.75fr)_minmax(0,0.45fr)_minmax(0,0.8fr)]'
 
     return (
         <div className="overflow-hidden rounded-[4px] border border-[var(--border-strong)]">
             <div className={cn('grid gap-px bg-[var(--border)]', grid)}>
                 {Array.from({ length: columns === 'compact' ? 4 : 5 }).map((_, index) => (
-                    <div key={`table-head:${index}`} className="min-w-0 bg-[var(--surface-raised)] px-1.5 py-2">
+                    <div
+                        key={`table-head:${index}`}
+                        className="min-w-0 bg-[var(--surface-raised)] px-1.5 py-2"
+                    >
                         <SkeletonLine className="w-3/4 bg-[var(--border-strong)]" />
                     </div>
                 ))}
             </div>
             {Array.from({ length: rows }).map((_, rowIndex) => (
-                <div key={`table-row:${rowIndex}`} className={cn('grid gap-px border-t border-[var(--border)] bg-[var(--border)]', grid)}>
+                <div
+                    key={`table-row:${rowIndex}`}
+                    className={cn(
+                        'grid gap-px border-t border-[var(--border)] bg-[var(--border)]',
+                        grid,
+                    )}
+                >
                     {Array.from({ length: columns === 'compact' ? 4 : 5 }).map((_, cellIndex) => (
-                        <div key={`table-cell:${rowIndex}:${cellIndex}`} className="min-w-0 bg-[var(--surface)] px-1.5 py-2.5">
-                            <SkeletonLine className={cellIndex === 0 ? 'w-11/12 bg-[var(--border-strong)]' : 'w-2/3'} />
+                        <div
+                            key={`table-cell:${rowIndex}:${cellIndex}`}
+                            className="min-w-0 bg-[var(--surface)] px-1.5 py-2.5"
+                        >
+                            <SkeletonLine
+                                className={
+                                    cellIndex === 0 ? 'w-11/12 bg-[var(--border-strong)]' : 'w-2/3'
+                                }
+                            />
                         </div>
                     ))}
                 </div>
@@ -226,12 +288,27 @@ function TableSkeleton({ rows = 3, columns = 'wide' }: { rows?: 2 | 3 | 4; colum
 
 function SummaryStrip({ emphasis = 'left' }: { emphasis?: 'left' | 'right' | 'balanced' }) {
     return (
-        <div className={cn('grid gap-2 rounded-[5px] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-2.5', emphasis === 'balanced' ? 'grid-cols-3' : 'grid-cols-[1fr_1.25fr]')}>
-            <div className={cn('space-y-2 rounded-[4px] bg-[var(--surface)] p-2.5', emphasis === 'right' && 'order-2')}>
+        <div
+            className={cn(
+                'grid gap-2 rounded-[5px] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-2.5',
+                emphasis === 'balanced' ? 'grid-cols-3' : 'grid-cols-[1fr_1.25fr]',
+            )}
+        >
+            <div
+                className={cn(
+                    'space-y-2 rounded-[4px] bg-[var(--surface)] p-2.5',
+                    emphasis === 'right' && 'order-2',
+                )}
+            >
                 <SkeletonLine className="w-16" />
                 <SkeletonBlock className="h-5 w-24 bg-[var(--border-strong)]" />
             </div>
-            <div className={cn('grid gap-2', emphasis === 'balanced' ? 'col-span-2 grid-cols-2' : 'grid-cols-2')}>
+            <div
+                className={cn(
+                    'grid gap-2',
+                    emphasis === 'balanced' ? 'col-span-2 grid-cols-2' : 'grid-cols-2',
+                )}
+            >
                 <div className="space-y-2 rounded-[4px] border border-[var(--border)] p-2">
                     <SkeletonLine className="w-12" />
                     <SkeletonLine className="w-20 bg-[var(--border-strong)]" />
@@ -247,11 +324,22 @@ function SummaryStrip({ emphasis = 'left' }: { emphasis?: 'left' | 'right' | 'ba
 
 function TotalBlock({ className, inset = false }: { className?: string; inset?: boolean }) {
     return (
-        <div className={cn('space-y-2 overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-2.5', inset && 'mr-2', className)}>
+        <div
+            className={cn(
+                'space-y-2 overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-2.5',
+                inset && 'mr-2',
+                className,
+            )}
+        >
             {[0, 1, 2].map((index) => (
                 <div key={`total:${index}`} className="flex items-center justify-between gap-4">
                     <SkeletonLine className="w-[42%] max-w-16" />
-                    <SkeletonLine className={cn('w-[48%] max-w-20', index === 2 && 'h-2 bg-[var(--border-strong)]')} />
+                    <SkeletonLine
+                        className={cn(
+                            'w-[48%] max-w-20',
+                            index === 2 && 'h-2 bg-[var(--border-strong)]',
+                        )}
+                    />
                 </div>
             ))}
         </div>
@@ -270,7 +358,12 @@ function SignatureBlock({ align = 'right' }: { align?: 'left' | 'right' }) {
 
 function ApprovalBlock({ split = true }: { split?: boolean }) {
     return (
-        <section className={cn('rounded-[5px] border border-[var(--border)] bg-[var(--surface-raised)] p-3', split && 'grid grid-cols-[1fr_auto] gap-4')}>
+        <section
+            className={cn(
+                'rounded-[5px] border border-[var(--border)] bg-[var(--surface-raised)] p-3',
+                split && 'grid grid-cols-[1fr_auto] gap-4',
+            )}
+        >
             <ParagraphBars lines={2} width="wide" />
             <SignatureBlock />
         </section>
@@ -305,7 +398,10 @@ function DeliveryRowsSkeleton() {
     return (
         <div className="space-y-2">
             {[0, 1, 2].map((index) => (
-                <div key={`delivery:${index}`} className="grid grid-cols-[0.35fr_1fr] gap-3 rounded-[4px] border border-[var(--border)] p-2.5">
+                <div
+                    key={`delivery:${index}`}
+                    className="grid grid-cols-[0.35fr_1fr] gap-3 rounded-[4px] border border-[var(--border)] p-2.5"
+                >
                     <SkeletonLine className="w-full bg-[var(--border-strong)]" />
                     <ParagraphBars lines={2} width="wide" />
                 </div>
@@ -318,7 +414,10 @@ function StudioItemsSkeleton() {
     return (
         <div className="space-y-2">
             {[0, 1, 2].map((index) => (
-                <div key={`studio-item:${index}`} className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.35fr)_minmax(0,0.6fr)_minmax(0,0.6fr)] gap-2 border-b border-[var(--border)] pb-2.5">
+                <div
+                    key={`studio-item:${index}`}
+                    className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.35fr)_minmax(0,0.6fr)_minmax(0,0.6fr)] gap-2 border-b border-[var(--border)] pb-2.5"
+                >
                     <div className="min-w-0">
                         <ParagraphBars lines={2} width="wide" />
                     </div>
@@ -602,7 +701,10 @@ function PromotionalSkeleton({ templateId }: { templateId: PromotionalPdfTemplat
             </section>
             <section className="grid grid-cols-3 gap-2">
                 {[0, 1, 2].map((index) => (
-                    <div key={`benefit:${index}`} className="space-y-2 rounded-[5px] border border-[var(--border)] p-2.5">
+                    <div
+                        key={`benefit:${index}`}
+                        className="space-y-2 rounded-[5px] border border-[var(--border)] p-2.5"
+                    >
                         <SkeletonLine className="w-full bg-[var(--border-strong)]" />
                         <ParagraphBars lines={2} width="narrow" />
                     </div>
@@ -666,11 +768,14 @@ function TypeSelector({
 }) {
     return (
         <section className="space-y-3">
-            <div>
-                <h2 className="text-[13px] font-semibold text-[var(--text)]">1. Choose document type</h2>
-                <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-                    The gallery will update with starter layouts for that document.
-                </p>
+            <div className="flex items-center gap-1.5">
+                <h2 className="text-[13px] font-semibold text-[var(--text)]">
+                    1. Choose document type
+                </h2>
+                <InfoHint
+                    content="The gallery updates with starter layouts for the selected document."
+                    label="Document type details"
+                />
             </div>
             <div className="grid gap-2 md:grid-cols-3">
                 {typeOptions.map((option) => {
@@ -695,7 +800,10 @@ function TypeSelector({
                         >
                             <span className="mb-3 flex items-start justify-between gap-3">
                                 <span className="flex size-9 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--surface-raised)]">
-                                    <TypeIcon className="size-4 text-[var(--text-muted)]" strokeWidth={1.8} />
+                                    <TypeIcon
+                                        className="size-4 text-[var(--text-muted)]"
+                                        strokeWidth={1.8}
+                                    />
                                 </span>
                                 {isSelected ? (
                                     <span className="flex size-6 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -705,9 +813,6 @@ function TypeSelector({
                             </span>
                             <span className="block text-[13px] font-bold text-[var(--text)]">
                                 {option.label}
-                            </span>
-                            <span className="mt-1 block text-[12px] leading-5 text-[var(--text-muted)]">
-                                {option.description}
                             </span>
                         </button>
                     )
@@ -729,11 +834,14 @@ function PresetGallery({
     return (
         <section className="space-y-3">
             <div className="flex items-end justify-between gap-3">
-                <div>
-                    <h2 className="text-[13px] font-semibold text-[var(--text)]">2. Pick a starter template</h2>
-                    <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-                        Each type has {presets.length} starter layouts ready for preview.
-                    </p>
+                <div className="flex items-center gap-1.5">
+                    <h2 className="text-[13px] font-semibold text-[var(--text)]">
+                        2. Pick a starter template
+                    </h2>
+                    <InfoHint
+                        content={`This type has ${presets.length} starter layouts ready for preview.`}
+                        label="Starter template details"
+                    />
                 </div>
                 <Badge tone="muted">{presets.length} options</Badge>
             </div>
@@ -760,22 +868,22 @@ function PresetGallery({
                                 onSelect(preset.id)
                             }}
                             className={cn(
-                                'grid min-h-[245px] cursor-pointer grid-rows-[auto_1fr] gap-3 p-3 transition duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] active:translate-y-0',
-                                isSelected && 'border-[var(--accent-border)] bg-[var(--surface-hover)] ring-1 ring-[var(--accent-soft)]',
+                                'grid cursor-pointer grid-rows-[auto_1fr] gap-3 p-3 transition duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] active:translate-y-0',
+                                isSelected &&
+                                    'border-[var(--accent-border)] bg-[var(--surface-hover)] ring-1 ring-[var(--accent-soft)]',
                             )}
                             aria-pressed={isSelected}
                         >
                             <PresetMiniature preset={preset} />
                             <div className="flex min-h-0 flex-col">
                                 <div className="flex items-start justify-between gap-2">
-                                    <h3 className="text-[13px] font-bold text-[var(--text)]">
+                                    <h3 className="pl-2 text-[13px] font-bold text-[var(--text)]">
                                         {preset.name}
                                     </h3>
-                                    {isSelected ? <Check className="size-4 shrink-0 text-[var(--accent)]" /> : null}
+                                    {isSelected ? (
+                                        <Check className="size-4 shrink-0 text-[var(--accent)]" />
+                                    ) : null}
                                 </div>
-                                <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">
-                                    {preset.description}
-                                </p>
                             </div>
                         </Card>
                     )
@@ -802,16 +910,22 @@ function MetadataForm({
 }) {
     return (
         <section className="space-y-3">
-            <div>
-                <h2 className="text-[13px] font-semibold text-[var(--text)]">3. Add template metadata</h2>
-                <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-                    This metadata is saved for the active company and used by the Telegram agent.
-                </p>
+            <div className="flex items-center gap-1.5">
+                <h2 className="text-[13px] font-semibold text-[var(--text)]">
+                    3. Add template metadata
+                </h2>
+                <InfoHint
+                    content="Metadata is saved for the active company and used by the Telegram agent."
+                    label="Template metadata details"
+                />
             </div>
             <Card className="space-y-4 p-4">
                 <Field>
                     <FieldLabel>
-                        <label className="text-[12px] font-semibold text-[var(--text)]" htmlFor="template-name">
+                        <label
+                            className="text-[12px] font-semibold text-[var(--text)]"
+                            htmlFor="template-name"
+                        >
                             Template name
                         </label>
                     </FieldLabel>
@@ -825,7 +939,10 @@ function MetadataForm({
                 </Field>
                 <Field>
                     <FieldLabel>
-                        <label className="text-[12px] font-semibold text-[var(--text)]" htmlFor="template-description">
+                        <label
+                            className="text-[12px] font-semibold text-[var(--text)]"
+                            htmlFor="template-description"
+                        >
                             Description
                         </label>
                     </FieldLabel>
@@ -839,13 +956,20 @@ function MetadataForm({
                     />
                 </Field>
                 <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-3">
-                    <div>
-                        <p className="text-[12px] font-semibold text-[var(--text)]">Default template</p>
-                        <FieldDescription className="mt-1 text-left">
-                            Use this as the first choice for the selected document type.
-                        </FieldDescription>
+                    <div className="flex items-center gap-1.5">
+                        <p className="text-[12px] font-semibold text-[var(--text)]">
+                            Default template
+                        </p>
+                        <InfoHint
+                            content="Use this as the first choice for the selected document type."
+                            label="Default template details"
+                        />
                     </div>
-                    <Switch checked={isDefault} onCheckedChange={onIsDefaultChange} aria-label="Set as default template" />
+                    <Switch
+                        checked={isDefault}
+                        onCheckedChange={onIsDefaultChange}
+                        aria-label="Set as default template"
+                    />
                 </div>
             </Card>
         </section>
@@ -964,10 +1088,15 @@ export function TemplateCreateFlow({
     const [description, setDescription] = useState(template?.description ?? '')
     const [isDefault, setIsDefault] = useState(template?.isDefault ?? false)
     const saveMutation = mode === 'create' ? createDocumentTemplate : updateDocumentTemplate
-    const [saveState, saveAction, isSaving] = useActionState(saveMutation, initialTemplateMutationState)
+    const [saveState, saveAction, isSaving] = useActionState(
+        saveMutation,
+        initialTemplateMutationState,
+    )
     const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false)
     const [pdfPreviewUrl, setPdfPreviewUrl] = useState('')
-    const [pdfPreviewStatus, setPdfPreviewStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
+    const [pdfPreviewStatus, setPdfPreviewStatus] = useState<
+        'idle' | 'loading' | 'success' | 'error'
+    >('idle')
     const [pdfPreviewError, setPdfPreviewError] = useState('')
 
     const sharedOfferPreviewData: OfferingData = {
@@ -984,7 +1113,8 @@ export function TemplateCreateFlow({
             {
                 id: 'MG300-ACCESS',
                 name: 'Paket Akses Pintu Solution MG300',
-                description: 'Paket akses pintu untuk kebutuhan kontrol masuk harian dengan setup yang sederhana.',
+                description:
+                    'Paket akses pintu untuk kebutuhan kontrol masuk harian dengan setup yang sederhana.',
                 specs: ['Standalone tanpa komputer', 'Mendukung kartu dan PIN'],
                 quantity: 2,
                 unitPrice: 1850000,
@@ -993,7 +1123,8 @@ export function TemplateCreateFlow({
             {
                 id: 'INSTALL-DOOR',
                 name: 'Instalasi Akses Pintu + Pelatihan Penggunaan',
-                description: 'Paket instalasi on-site yang mencakup pemasangan perangkat dan sesi pelatihan singkat.',
+                description:
+                    'Paket instalasi on-site yang mencakup pemasangan perangkat dan sesi pelatihan singkat.',
                 specs: ['Termasuk transport dan akomodasi', 'Pelatihan penggunaan untuk operator'],
                 quantity: 1,
                 unitPrice: 675000,
@@ -1125,7 +1256,9 @@ export function TemplateCreateFlow({
             setPdfPreviewStatus('success')
         } catch (error) {
             setPdfPreviewStatus('error')
-            setPdfPreviewError(error instanceof Error ? error.message : 'PDF preview could not be generated.')
+            setPdfPreviewError(
+                error instanceof Error ? error.message : 'PDF preview could not be generated.',
+            )
         }
     }
 
@@ -1144,55 +1277,66 @@ export function TemplateCreateFlow({
         <main className="h-full overflow-auto bg-[var(--app-bg)] px-4 py-5 md:px-7 md:py-6">
             <div className="mx-auto max-w-[1480px]">
                 <form action={saveAction} data-organization-id={organizationId}>
-                <input type="hidden" name="documentType" value={selectedType} />
-                <input type="hidden" name="starterTemplateId" value={selectedPreset.id} />
-                <input type="hidden" name="isDefault" value={isDefault ? 'true' : 'false'} />
-                {template ? <input type="hidden" name="templateId" value={template.id} /> : null}
-                <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-                    <div>
-                        <Button asChild variant="ghost" className="mb-3 h-8 px-2">
-                            <Link href="/templates" onClick={actionLog}>
-                                <ArrowLeft className="size-4" />
-                                Back
-                            </Link>
+                    <input type="hidden" name="documentType" value={selectedType} />
+                    <input type="hidden" name="starterTemplateId" value={selectedPreset.id} />
+                    <input type="hidden" name="isDefault" value={isDefault ? 'true' : 'false'} />
+                    {template ? (
+                        <input type="hidden" name="templateId" value={template.id} />
+                    ) : null}
+                    <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+                        <div>
+                            <Button asChild variant="ghost" className="mb-3 h-8 px-2">
+                                <Link href="/templates" onClick={actionLog}>
+                                    <ArrowLeft className="size-4" />
+                                    Back
+                                </Link>
+                            </Button>
+                            <h1 className="text-[18px] font-semibold text-[var(--text)]">
+                                {mode === 'create' ? 'Create PDF template' : 'Edit PDF template'}
+                            </h1>
+                            <div className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
+                                <span>Template setup</span>
+                                <InfoHint
+                                    content="Choose the document type, starter layout, and metadata for the template library."
+                                    label="Template setup details"
+                                />
+                            </div>
+                        </div>
+                        <Button
+                            type="submit"
+                            loading={isSaving}
+                            className="w-full sm:w-auto"
+                            onClick={actionLog}
+                        >
+                            {!isSaving ? <Save className="size-3.5" /> : null}
+                            {mode === 'create' ? 'Save Template' : 'Save Changes'}
                         </Button>
-                        <h1 className="text-[18px] font-semibold text-[var(--text)]">
-                            {mode === 'create' ? 'Create PDF template' : 'Edit PDF template'}
-                        </h1>
-                        <p className="mt-1 max-w-2xl text-[12px] font-medium leading-5 text-[var(--text-muted)]">
-                            Choose the document type, starter layout, and metadata your team will use in the template library.
-                        </p>
                     </div>
-                    <Button type="submit" loading={isSaving} className="w-full sm:w-auto" onClick={actionLog}>
-                        {!isSaving ? <Save className="size-3.5" /> : null}
-                        {mode === 'create' ? 'Save Template' : 'Save Changes'}
-                    </Button>
-                </div>
 
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.62fr)]">
-                    <div className="space-y-5">
-                        <TypeSelector selectedType={selectedType} onSelect={handleTypeSelect} />
-                        <PresetGallery
-                            presets={presets}
-                            selectedPresetId={selectedPreset.id}
-                            onSelect={setSelectedPresetId}
-                        />
-                        <MetadataForm
-                            description={description}
-                            isDefault={isDefault}
-                            name={name}
-                            onDescriptionChange={setDescription}
-                            onIsDefaultChange={setIsDefault}
-                            onNameChange={setName}
+                    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.62fr)]">
+                        <div className="space-y-5">
+                            <TypeSelector selectedType={selectedType} onSelect={handleTypeSelect} />
+                            <PresetGallery
+                                presets={presets}
+                                selectedPresetId={selectedPreset.id}
+                                onSelect={setSelectedPresetId}
+                            />
+                            <MetadataForm
+                                description={description}
+                                isDefault={isDefault}
+                                name={name}
+                                onDescriptionChange={setDescription}
+                                onIsDefaultChange={setIsDefault}
+                                onNameChange={setName}
+                            />
+                        </div>
+                        <PreviewPanel
+                            preset={selectedPreset}
+                            metadata={{ description, isDefault, name }}
+                            onPreviewPdf={handlePreviewPdf}
+                            previewButtonDisabled={pdfPreviewStatus === 'loading'}
                         />
                     </div>
-                    <PreviewPanel
-                        preset={selectedPreset}
-                        metadata={{ description, isDefault, name }}
-                        onPreviewPdf={handlePreviewPdf}
-                        previewButtonDisabled={pdfPreviewStatus === 'loading'}
-                    />
-                </div>
                 </form>
             </div>
 
@@ -1201,14 +1345,15 @@ export function TemplateCreateFlow({
                     <div className="border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-4">
                         <SheetHeader className="pr-8">
                             <SheetTitle>PDF Preview</SheetTitle>
-                            <SheetDescription>Generated from the selected starter PDF renderer.</SheetDescription>
                         </SheetHeader>
                     </div>
 
                     <div className="min-h-0 flex-1 bg-[var(--surface)] p-4">
                         {pdfPreviewStatus === 'loading' ? (
                             <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] text-center">
-                                <p className="text-[12px] text-[var(--text-muted)]">Generating PDF preview...</p>
+                                <p className="text-[12px] text-[var(--text-muted)]">
+                                    Generating PDF preview...
+                                </p>
                             </div>
                         ) : null}
 
@@ -1216,8 +1361,12 @@ export function TemplateCreateFlow({
                             <div className="flex h-full min-h-[480px] items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] p-6 text-center">
                                 <div>
                                     <FileText className="mx-auto mb-3 size-6 text-[var(--error)]" />
-                                    <p className="text-xs font-semibold text-[var(--text)]">Unable to generate preview</p>
-                                    <p className="mt-1 text-[12px] text-[var(--text-muted)]">{pdfPreviewError}</p>
+                                    <p className="text-xs font-semibold text-[var(--text)]">
+                                        Unable to generate preview
+                                    </p>
+                                    <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+                                        {pdfPreviewError}
+                                    </p>
                                 </div>
                             </div>
                         ) : null}

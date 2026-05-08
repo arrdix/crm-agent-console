@@ -29,6 +29,7 @@ import {
     ChartTooltipContent,
     type ChartConfig,
 } from '@/components/ui/chart'
+import { InfoHint } from '@/components/ui/info-hint'
 import type {
     DashboardAnalytics,
     DashboardIntentBucket,
@@ -119,8 +120,10 @@ function numberFormatter(value: number) {
 function CompactEmpty({ title, description }: { title: string; description: string }) {
     return (
         <div className="flex min-h-28 flex-col justify-center rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] p-3">
-            <p className="text-xs font-bold text-[var(--text)]">{title}</p>
-            <p className="mt-1 text-[12px] leading-5 text-[var(--text-muted)]">{description}</p>
+            <div className="flex items-center gap-1.5">
+                <p className="text-xs font-bold text-[var(--text)]">{title}</p>
+                <InfoHint content={description} label={`${title} details`} />
+            </div>
         </div>
     )
 }
@@ -128,10 +131,10 @@ function CompactEmpty({ title, description }: { title: string; description: stri
 function SectionEmpty({ title, description }: { title: string; description: string }) {
     return (
         <div className="flex min-h-40 flex-col justify-center rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-5">
-            <p className="text-sm font-bold text-[var(--text)]">{title}</p>
-            <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[var(--text-muted)]">
-                {description}
-            </p>
+            <div className="flex items-center gap-1.5">
+                <p className="text-sm font-bold text-[var(--text)]">{title}</p>
+                <InfoHint content={description} label={`${title} details`} />
+            </div>
         </div>
     )
 }
@@ -174,12 +177,12 @@ function SectionTitle({
                         <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
                         <Badge tone={tone}>{badge}</Badge>
                     </div>
-                    <h2 className="mt-2 max-w-3xl text-[1.25rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--text)] sm:text-[1.5rem]">
-                        {title}
-                    </h2>
-                    <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[var(--text-muted)]">
-                        {description}
-                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                        <h2 className="max-w-3xl text-[1.25rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--text)] sm:text-[1.5rem]">
+                            {title}
+                        </h2>
+                        <InfoHint content={description} label={`${title} details`} />
+                    </div>
                 </div>
 
                 {statLabel && statValue ? (
